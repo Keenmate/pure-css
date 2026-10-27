@@ -33,6 +33,13 @@ html {
   box-sizing: border-box;
 }
 
+// The `hidden` attribute always hides. The browser's own `[hidden]{display:none}`
+// loses to any component that sets display (`<button class="pa-btn" hidden>`
+// would stay inline-flex), so the reboot restates it with !important.
+[hidden] {
+  display: none !important;
+}
+
 // Standard HTML element spacing (using framework variables)
 // Headings
 h1, h2, h3, h4, h5, h6 {
