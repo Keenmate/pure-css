@@ -8,7 +8,7 @@ import { defineConfig } from 'vite';
  * served over http. Both link the *committed* build output at /dist/css/*.css,
  * so the tests exercise the real published artifacts rather than a recompile.
  *
- *   npm run dev   # serve on :12500 — open /demo/index.html or /test/*.html
+ *   npm run dev   # serve on :15200 — open /demo/index.html or /test/*.html
  *
  * Nothing here is part of the published package (see the `files` whitelist in
  * package.json); demo/, test/ and e2e/ are dev-only.
@@ -16,7 +16,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
     root: '.',
     server: {
-        port: 12500,
+        port: 15200,
         strictPort: true
     }
 });

@@ -4,8 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
  * Playwright config for the pure-css e2e suite.
  *
  * Specs live in e2e/ and target minimal fixture pages under test/*.html plus the
- * showcase pages under demo/*.html — all served by the Vite dev server on :12500
- * and all linking the committed dist/css/*.css (:12500). The suite locks the documented
+ * showcase pages under demo/*.html — all served by the Vite dev server on :15200
+ * and all linking the committed dist/css/*.css (:15200). The suite locks the documented
  * foundation contracts (10px rem base, spacing scale, grid math, the
  * --base-* -> --pc-* theming cascade) against regressions.
  *
@@ -32,7 +32,7 @@ export default defineConfig({
     reporter: process.env.CI ? 'github' : 'list',
 
     use: {
-        baseURL: 'http://localhost:12500',
+        baseURL: 'http://localhost:15200',
         trace: 'on-first-retry',
         screenshot: 'only-on-failure'
     },
@@ -51,7 +51,7 @@ export default defineConfig({
         command: 'npm run dev',
         // Readiness is polled until this URL returns < 400. Root serves no index
         // (404), so point the check at a real page.
-        url: 'http://localhost:12500/demo/index.html',
+        url: 'http://localhost:15200/demo/index.html',
         reuseExistingServer: !process.env.CI,
         timeout: 60_000,
         stdout: 'ignore',

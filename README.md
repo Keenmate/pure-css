@@ -253,7 +253,7 @@ remove it).
 make install                      # npm install (sass; vite + playwright for the demo and tests)
 make build                        # src/scss -> dist/css (all 7 artifacts)
 make sizes                        # show artifact sizes
-npm run dev                       # demo site on http://localhost:12500
+npm run dev                       # demo site on http://localhost:15200
 npm test                          # Playwright e2e suite (first run: npm run test:e2e:install)
 npm run catalog                   # regenerate COMPONENTS.md / components.json
 node scripts/check-base-parity.mjs  # --base-* names match @keenmate/base-css-variables
