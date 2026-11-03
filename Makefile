@@ -8,6 +8,7 @@
 #   make watch          Rebuild the bundle on change
 #   make clean          Remove dist/css
 #   make sizes          Show built artifact sizes
+#   make check          Build, then check conventions since the last published tag
 #   make package        Create npm tarball
 #   make verify         Clean, build, and verify package
 #   make publish-dry    Dry-run publish as 'latest' (verify what would be published)
@@ -32,7 +33,7 @@ endif
 TAG ?=
 NPM_TAG = $(if $(TAG),--tag $(TAG),)
 
-.PHONY: help setup install build watch clean sizes package verify publish-dry publish-dry-rc publish publish-rc
+.PHONY: help setup install build watch clean sizes check package verify publish-dry publish-dry-rc publish publish-rc
 
 help:
 	@echo "@keenmate/pure-css - Available Commands:"
@@ -46,6 +47,7 @@ help:
 	@echo "    make watch          - Rebuild bundle on change"
 	@echo "    make clean          - Remove dist/css"
 	@echo "    make sizes          - Show built artifact sizes"
+	@echo "    make check          - Check conventions since the last published tag"
 	@echo ""
 	@echo "  Package:"
 	@echo "    make package        - Create npm tarball"
@@ -74,6 +76,10 @@ clean:
 
 sizes: build
 	@ls -l dist/css/*.css | awk '{printf "  %8d  %s\n", $$5, $$9}'
+
+# Conventions / contract gate over everything since the last published v* tag
+check: build
+	node scripts/check-conventions.mjs
 
 # Create package tarball (clean + build first)
 package: clean build

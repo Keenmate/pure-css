@@ -452,7 +452,7 @@ test('text — alignment and truncation', async ({ page }) => {
 
 test('text — semantic colours resolve to their tokens', async ({ page }) => {
     const map: Record<string, string> = {
-        'text-primary': 'color(srgb 0.0301961 0.355882 0.502549)',  // --pc-primary-text-color: #0ea5e9 45% toward black
+        'text-primary': 'color(srgb 0.127255 0.280392 0.530588)',  // --pc-primary-text-color: #3b82f6 45% toward black
         'text-success': 'rgb(21, 87, 36)',    // --pc-success-text-color #155724
         'text-danger': 'rgb(114, 28, 36)',    // --pc-danger-text-color #721c24
         'text-warning': 'rgb(133, 100, 4)',   // --pc-warning-text-color #856404

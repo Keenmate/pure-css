@@ -39,9 +39,11 @@
   @return string.unquote('color(from color(from #{$fill} srgb #{$l} 0 0) srgb #{$pick} #{$pick} #{$pick})');
 }
 
-// Default theme = pure-admin Corporate (sky-blue). Matches the canonical
-// --base-* contract in @keenmate/base-css-variables; a theme overrides these.
-$base-primary-color: #0ea5e9 !default;
+// Default theme = pure-admin Corporate with a blue-500 primary (base-css-variables
+// 2.0.0-rc05: Corporate's sky #0ea5e9 read too light as text and on its own tint).
+// Matches the canonical --base-* contract in @keenmate/base-css-variables; a theme
+// overrides these.
+$base-primary-color: #3b82f6 !default;
 $base-primary-color-hover: light-dark(color-mix(in srgb, black 15%, var(--base-primary-color)), color-mix(in srgb, white 15%, var(--base-primary-color))) !default;
 $base-primary-color-active: light-dark(color-mix(in srgb, black 30%, var(--base-primary-color)), color-mix(in srgb, white 30%, var(--base-primary-color))) !default;
 $base-primary-bg-subtle: light-dark(color-mix(in srgb, var(--base-primary-color) 10%, transparent), color-mix(in srgb, var(--base-primary-color) 20%, transparent)) !default;  // Primary tint: badges, chips, soft fills
@@ -106,6 +108,11 @@ $base-selected-outline: none !default;                           // Outline shor
 $base-focused-bg: transparent !default;                      // The outline alone marks focus
 $base-focused-text-color: currentColor !default;
 $base-focused-outline: var(--base-outline-width) solid var(--base-primary-color) !default;  // Keyboard-focus outline (drawn inset)
+// Drop target — where a dragged item / file can land (tree rows, dropzones,
+// column reorder). Success tint, so a drop target never reads as selection.
+$base-drop-target-bg: var(--base-success-bg-subtle) !default;              // A valid target while a drag is in progress
+$base-drop-target-bg-active: var(--base-success-bg-subtle-hover) !default; // The target under the pointer
+$base-drop-target-border-color: var(--base-success-color) !default;
 
 // =============================================================================
 // BORDER COLORS
@@ -328,6 +335,35 @@ $base-checkbox-scale: 1 !default;
 // `calc(<unitless-multiplier> * var(--base-rem, 10px))`. pure-css pins
 // `html { font-size: 10px }` (reboot), so `1rem` tracks that base adaptively.
 $base-rem: 1rem !default;
+
+// Tree indent per level (treeviews, grid tree column, multiselect tree), a
+// unitless multiplier: calc(var(--base-tree-indent) * var(--base-rem)) = 16px.
+$base-tree-indent: 1.6 !default;
+
+// Programmatic scrolling (scroll into view, rolling pickers): the CSS
+// `scroll-behavior` value; JS passes it as `behavior` to scrollTo /
+// scrollIntoView. Reduced motion emits `auto` (instant) regardless.
+$base-scroll-behavior: smooth !default;
+
+// Loader — one loading indicator for the app and every component:
+//   mask: var(--base-loader-icon) center / contain no-repeat; background: currentColor;
+//   animation: <prefix>-loader-spin var(--base-loader-duration) linear infinite;
+//   @keyframes <prefix>-loader-spin { to { transform: rotate(var(--base-loader-rotate)); } }
+// --base-loader-rotate: 0 for an SVG that animates itself. Size in em, so it
+// scales with the text. Reduced motion slows it (1.5s) rather than stopping it.
+$base-loader-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M21 12a9 9 0 1 1-6.219-8.56%22/%3E%3C/svg%3E") !default;  // Lucide loader-circle arc
+$base-loader-rotate: 1turn !default;
+$base-loader-duration: 0.8s !default;
+$base-loader-size: 1.25em !default;
+
+// Breakpoints — the layout lines by viewport width, shared with the web
+// components (core env.breakpoint): <= mobile = mobile, <= tablet = tablet.
+// variables/_layout.scss derives $mobile-breakpoint / $tablet-breakpoint from
+// these, so ONE value drives the @media rules and both CSS variables. Set
+// them here (compile time): @media can't read var(), so a runtime
+// --base-breakpoint-* override moves the web components' line but not ours.
+$base-breakpoint-mobile: 768px !default;
+$base-breakpoint-tablet: 1024px !default;
 
 // $command-palette-input-height moved to pure-admin-core (variables/
 // _components.scss) — a niche component dimension, not a foundation primitive.

@@ -15,9 +15,11 @@ import { defineConfig, devices } from '@playwright/test';
  *   npm run test:e2e:ui        # Playwright Test UI (debugging)
  *   npm run test:e2e:headed    # watch the browser
  *
- * pure-css is CSS-only with no touch behaviour — the responsive grid is
- * container-query driven and is exercised by resizing a container element, so a
- * single desktop chromium project is all that's needed (no device emulation).
+ * One desktop chromium project: the responsive grid is container-query driven
+ * (exercised by resizing a container element), and the few touch behaviours of
+ * the JS runtime (navbar dropdown taps) emulate a touch device per describe
+ * block with test.use({ hasTouch, isMobile }). core-interop.spec.ts bundles the
+ * real ../web-components-core overlay code and skips when the sibling is absent.
  */
 export default defineConfig({
     testDir: './e2e',

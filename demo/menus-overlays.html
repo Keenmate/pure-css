@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Menus &amp; overlays — pure-css test bench</title>
+    <link rel="stylesheet" href="/dist/css/pure-css.css">
+    <style>
+        body { padding: 7.2rem 2.4rem 24rem; background: var(--base-page-bg); color: var(--base-text-color-1); }
+        h1 { font-size: 2.2rem; margin: 0 0 0.8rem; }
+        h2 { font-size: 1.6rem; margin: 3.2rem 0 0.6rem; }
+        p { max-width: 80rem; color: var(--base-text-color-2); margin: 0 0 1.2rem; }
+        code { font-size: 1.2rem; }
+        kbd { font: inherit; font-size: 1.2rem; padding: 0.1rem 0.5rem; border: 1px solid var(--base-border-color); border-radius: 0.3rem; }
+
+        .btn { white-space: nowrap; padding: 0.6rem 1.2rem; border: 1px solid var(--base-border-color); border-radius: 0.4rem;
+               background: var(--base-main-bg); color: inherit; font: inherit; cursor: pointer; }
+        .btn:hover { background: var(--base-hover-bg); }
+        .controls { display: flex; flex-wrap: wrap; gap: 1.6rem; align-items: center; margin: 1.2rem 0; }
+
+        /* A toolbar whose actions fold into a fit "•••" menu. */
+        .toolbar { display: flex; align-items: center; gap: 0.8rem; padding: 0.8rem 1.2rem; overflow: hidden;
+                   border: 1px solid var(--base-border-color); border-radius: 0.6rem; background: var(--base-main-bg); }
+        .toolbar__title { font-weight: 600; white-space: nowrap; margin-inline-end: auto; }
+        .toolbar--narrow { width: 26rem; }
+        .stack { display: grid; gap: 1.2rem; }
+        .pc-fit-flyout__panel button { display: block; width: 100%; text-align: start; padding: 0.6rem 1.2rem;
+                   border: 0; border-radius: 0.4rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+        .pc-fit-flyout__panel button:hover { background: var(--base-hover-bg); }
+
+        /* "Legacy" menu: what pure-admin's split button / overflow menu do today —
+           its own Esc + outside-click handlers, coordinated only via pureCss.menus. */
+        .legacy { position: relative; display: inline-block; }
+        .legacy__menu { display: none; position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 10; min-width: 18rem;
+                        padding: 0.4rem; margin: 0; list-style: none; background: var(--base-main-bg);
+                        border: 1px solid var(--base-border-color); border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.15); }
+        .legacy__menu--open { display: block; }
+        .legacy__menu button { display: block; width: 100%; text-align: start; padding: 0.6rem 1.2rem; border: 0;
+                               background: transparent; color: inherit; font: inherit; cursor: pointer; border-radius: 0.4rem; }
+        .legacy__menu button:hover { background: var(--base-hover-bg); }
+
+        /* Side panel (non-modal) and modal, opened through pureCss.overlay. z-index
+           follows the shell tiers ($z-index-modal-backdrop 6000 / $z-index-modal 7000). */
+        .side-panel { position: fixed; top: 5.6rem; bottom: 0; inset-inline-end: 0; width: 36rem; z-index: 5000;
+                      padding: 1.6rem; background: var(--base-main-bg); border-inline-start: 1px solid var(--base-border-color);
+                      box-shadow: -8px 0 24px rgb(0 0 0 / 0.12); transform: translateX(100%); visibility: hidden;
+                      transition: transform 0.2s, visibility 0.2s; display: grid; align-content: start; gap: 1.2rem; }
+        .side-panel--open { transform: none; visibility: visible; }
+        .backdrop { position: fixed; inset: 0; z-index: 6000; background: rgb(0 0 0 / 0.4); display: none; }
+        .backdrop--open { display: block; }
+        .modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 7000; width: min(52rem, 92vw);
+                 padding: 2rem; background: var(--base-main-bg); border-radius: 0.8rem; box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+                 display: none; gap: 1.2rem; }
+        .modal--open { display: grid; }
+        .row { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
+        .edge-toolbar { position: fixed; inset-inline-end: 1.2rem; bottom: 1.2rem; z-index: 4500; }
+
+        /* Live readout — above everything, so it stays readable with a modal open. */
+        .readout { position: fixed; inset-inline-start: 1.2rem; bottom: 1.2rem; z-index: 9500; width: min(56rem, calc(100vw - 2.4rem));
+                   max-height: 20rem; display: grid; grid-template-columns: 22rem 1fr; gap: 1.2rem; padding: 1rem 1.2rem;
+                   font: 1.15rem/1.45 ui-monospace, Consolas, monospace; color: #e5e7eb; background: rgb(17 24 39 / 0.94);
+                   border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
+        .readout b { color: #93c5fd; font-weight: 600; }
+        .readout__log { overflow: auto; max-height: 18rem; margin: 0; padding: 0; list-style: none; }
+        .readout__log li { white-space: nowrap; }
+        .readout__log .k { color: #fbbf24; }
+
+        table.checks { border-collapse: collapse; width: 100%; max-width: 110rem; font-size: 1.3rem; }
+        .checks th, .checks td { text-align: start; vertical-align: top; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--base-border-color); }
+        .checks th { color: var(--base-text-color-2); font-weight: 600; }
+        .checks td:first-child { width: 3rem; }
+    </style>
+</head>
+<body>
+    <!-- Navbar: the nav folds into a generated "More ▾" menu (fit.js, data-pc-fit-nav="menu").
+         "Products" is a dropdown with a submenu — tap mode only on (hover: none) devices. -->
+    <nav class="pc-navbar" id="navbar">
+        <div class="pc-navbar__inner">
+            <div class="pc-navbar__start">
+                <nav class="pc-navmenu" data-pc-fit-nav="menu" data-demo-name="navbar">
+                    <ul>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="90"><a href="#">Dashboard</a></li>
+                        <li class="pc-navmenu__item pc-navmenu__item--has-dropdown" data-pc-fit-nav-priority="80">
+                            <a href="#" class="pc-navmenu__link">Products</a>
+                            <ul class="pc-navmenu__dropdown">
+                                <li><a href="#p1">Catalogue</a></li>
+                                <li><a href="#p2">Pricing</a></li>
+                                <li class="pc-navmenu__item pc-navmenu__item--has-dropdown">
+                                    <a href="#" class="pc-navmenu__link">Regions ›</a>
+                                    <ul class="pc-navmenu__dropdown pc-navmenu__dropdown--level2">
+                                        <li><a href="#r1">Europe</a></li>
+                                        <li><a href="#r2">Americas</a></li>
+                                    </ul>
+                                </li>
+                            </ul>
+                        </li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="70"><a href="#">Customers</a></li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="60"><a href="#">Invoices</a></li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="50"><a href="#">Reports</a></li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="40"><a href="#">Integrations</a></li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="30"><a href="#">Audit log</a></li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="20"><a href="#">Settings</a></li>
+                        <li class="pc-navmenu__item" data-pc-fit-nav-priority="10"><a href="#">Help</a></li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    </nav>
+
+    <h1>Menus &amp; overlays — test bench</h1>
+    <p>
+        Every menu and overlay pure-css ships, in one page, so you can see how they interact: the navbar
+        <b>More</b> menu and dropdown, fit <b>"•••"</b> menus, a <b>legacy</b> menu (stands in for pure-admin's
+        split button / overflow menu: own handlers + <code>pureCss.menus</code>), a non-modal <b>side panel</b>
+        and a <b>modal</b> (both <code>pureCss.overlay</code> layers). The dark box bottom-left shows the overlay
+        stack, what's open, and an event log.
+    </p>
+
+    <div class="controls">
+        <label>Navbar width <input id="nw" type="range" min="320" max="1600" value="700"> <span id="nwv"></span></label>
+        <label><input type="checkbox" id="sloppy"> legacy menus forget <code>preventDefault()</code> on Esc</label>
+        <button class="btn" id="scheme" type="button">Light / dark</button>
+    </div>
+    <p>
+        Navbar dropdowns only toggle on tap on touch devices (desktop uses CSS <code>:hover</code>). To test
+        them, open DevTools → device toolbar (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) and reload.
+    </p>
+
+    <h2>Page</h2>
+    <div class="stack">
+        <div class="row" style="gap:4rem;align-items:start">
+            <div class="toolbar toolbar--narrow" data-demo-fit data-demo-name="toolbar A">
+                <span class="toolbar__title">Toolbar A</span>
+                <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="30">Export</button>
+                <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="20">Share</button>
+                <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="10">Archive</button>
+            </div>
+            <div class="toolbar toolbar--narrow" data-demo-fit data-demo-name="toolbar B">
+                <span class="toolbar__title">Toolbar B</span>
+                <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="30">Export</button>
+                <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="20">Share</button>
+                <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="10">Archive</button>
+            </div>
+        </div>
+        <div class="row">
+            <div class="legacy" data-demo-legacy data-demo-name="legacy (page)">
+                <button class="btn legacy__trigger" type="button" aria-haspopup="true" aria-expanded="false">Legacy menu ▾</button>
+                <ul class="legacy__menu"><li><button type="button">Save as draft</button></li><li><button type="button">Save &amp; close</button></li></ul>
+            </div>
+            <button class="btn" id="open-panel" type="button" aria-haspopup="dialog" aria-expanded="false">Open side panel</button>
+            <button class="btn" id="open-modal" type="button" aria-haspopup="dialog" aria-expanded="false">Open modal</button>
+            <!-- Stand-in for a web component dropdown (web-multiselect, web-daterangepicker, …):
+                 it coordinates ONLY through the km-overlay-activate DOM event, exactly like
+                 web-components-core's registerOverlay() in the default group. -->
+            <div class="legacy" data-demo-km data-demo-name="km dropdown">
+                <button class="btn legacy__trigger" type="button" aria-haspopup="listbox" aria-expanded="false">Web component dropdown ▾</button>
+                <ul class="legacy__menu"><li><button type="button">Prague</button></li><li><button type="button">Brno</button></li></ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pinned to the bottom-right corner: its "•••" menu has no room below, so anchor() flips it up. -->
+    <div class="toolbar toolbar--narrow edge-toolbar" data-demo-fit data-demo-name="toolbar (corner)">
+        <span class="toolbar__title">Corner</span>
+        <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="30">Export</button>
+        <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="20">Share</button>
+        <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="10">Archive</button>
+    </div>
+
+    <h2>Scenarios</h2>
+    <p>Try each one and compare with "expected". The readout shows what actually happened.</p>
+    <table class="checks">
+        <thead><tr><th>#</th><th>Do</th><th>Expected</th></tr></thead>
+        <tbody>
+            <tr><td>1</td><td>Click toolbar A's "•••", then toolbar B's "•••".</td><td>Only B is open.</td></tr>
+            <tr><td>2</td><td>Keyboard only: <kbd>Tab</kbd> to A's "•••", <kbd>Enter</kbd>; <kbd>Tab</kbd> on to B's "•••", <kbd>Enter</kbd>.</td><td>Only B is open.</td></tr>
+            <tr><td>3</td><td>Open A's "•••", press <kbd>Esc</kbd>.</td><td>It closes and focus returns to A's "•••".</td></tr>
+            <tr><td>4</td><td>Open the side panel, open the "•••" inside it, press <kbd>Esc</kbd> twice.</td><td>1st Esc closes the menu only; 2nd closes the panel.</td></tr>
+            <tr><td>5</td><td>Open the side panel, open its "•••", click an item in it.</td><td>The panel stays open.</td></tr>
+            <tr><td>6</td><td>Open the side panel, then the <b>legacy</b> menu inside it, press <kbd>Esc</kbd>. Repeat with "forget preventDefault" ticked.</td><td>Esc closes the menu only, the panel stays. (Ticked: shows what one careless menu does today.)</td></tr>
+            <tr><td>7</td><td>Open the modal, open the "•••" inside it.</td><td>The menu shows <i>above</i> the modal.</td></tr>
+            <tr><td>8</td><td>Open the modal, open the "•••" inside it, press <kbd>Esc</kbd>.</td><td>Menu closes, modal stays; 2nd Esc closes the modal.</td></tr>
+            <tr><td>9</td><td>Open A's "•••", then <kbd>Tab</kbd> to "Open side panel" and press <kbd>Enter</kbd>.</td><td>The page's menu closes when the panel opens (or at least: Esc closes the panel first, then nothing is left open).</td></tr>
+            <tr><td>10</td><td>Narrow the navbar until "More" appears. Open "More", then click A's "•••".</td><td>Only A's menu is open.</td></tr>
+            <tr><td>11</td><td>Open "More", then open the legacy menu.</td><td>Only the legacy menu is open.</td></tr>
+            <tr><td>12</td><td>Touch emulation: tap "Products", then "Regions ›", then tap an empty spot of the page.</td><td>Products + Regions open together; the tap outside closes both.</td></tr>
+            <tr><td>13</td><td>Touch emulation: tap "Products", then tap A's "•••".</td><td>Only A's menu is open.</td></tr>
+            <tr><td>14</td><td>Open the "Web component dropdown", then A's "•••". Then the other way round.</td><td>Each closes the other (through <code>km-overlay-activate</code>).</td></tr>
+            <tr><td>15</td><td>Open the "Web component dropdown", then the side panel.</td><td>The dropdown closes.</td></tr>
+            <tr><td>16</td><td>Open the "•••" of the Corner toolbar (bottom right).</td><td>The menu opens <i>above</i> the toolbar and stays on screen.</td></tr>
+        </tbody>
+    </table>
+
+    <!-- Side panel: a non-modal pureCss.overlay layer with a "•••" toolbar and a legacy menu inside. -->
+    <aside class="side-panel" id="panel" role="dialog" aria-label="Side panel" data-demo-name="side panel">
+        <h2 style="margin:0">Side panel</h2>
+        <p style="margin:0">Non-modal layer: Esc / outside press close it.</p>
+        <div class="toolbar" data-demo-fit data-demo-name="toolbar (panel)">
+            <span class="toolbar__title">Panel actions</span>
+            <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="30">Rename</button>
+            <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="20">Move</button>
+            <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="10">Delete</button>
+        </div>
+        <div class="legacy" data-demo-legacy data-demo-name="legacy (panel)">
+            <button class="btn legacy__trigger" type="button" aria-haspopup="true" aria-expanded="false">Legacy menu ▾</button>
+            <ul class="legacy__menu"><li><button type="button">Option one</button></li><li><button type="button">Option two</button></li></ul>
+        </div>
+        <button class="btn" type="button" data-close>Close</button>
+    </aside>
+
+    <!-- Modal: a modal layer (scroll lock + focus trap) with a "•••" toolbar inside. -->
+    <div class="backdrop" id="backdrop"></div>
+    <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Modal" data-demo-name="modal">
+        <h2 style="margin:0">Modal</h2>
+        <p style="margin:0">Modal layer: locks scroll, traps <kbd>Tab</kbd>, Esc closes it.</p>
+        <div class="toolbar toolbar--narrow" data-demo-fit data-demo-name="toolbar (modal)">
+            <span class="toolbar__title">Modal actions</span>
+            <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="30">Approve</button>
+            <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="20">Reject</button>
+            <button class="btn" data-pc-fit="relocate" data-pc-fit-target="floating-menu" data-pc-fit-priority="10">Escalate</button>
+        </div>
+        <div class="row"><button class="btn" type="button" data-close>Close</button></div>
+    </div>
+
+    <div class="readout" aria-live="off">
+        <div id="state"></div>
+        <ul class="readout__log" id="log"></ul>
+    </div>
+
+    <script src="/src/js/vendor/floating-ui.min.js"></script>
+    <script src="/src/js/pure-css.js"></script>
+    <script src="/src/js/position.js"></script>
+    <script src="/src/js/fit.js"></script>
+    <script src="/src/js/navbar-dropdown.js"></script>
+    <script>
+    (function () {
+        var pc = window.pureCss;
+        var $ = function (s, r) { return (r || document).querySelector(s); };
+        var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+        // --- controls ------------------------------------------------------
+        var navbar = $('#navbar'), nw = $('#nw'), nwv = $('#nwv');
+        function setNavWidth() { navbar.style.insetInlineEnd = 'auto'; navbar.style.width = nw.value + 'px'; nwv.textContent = nw.value + 'px'; }
+        nw.addEventListener('input', setNavWidth);
+        setNavWidth();
+        $('#scheme').addEventListener('click', function () {
+            var html = document.documentElement;
+            html.style.colorScheme = html.style.colorScheme === 'dark' ? 'light' : 'dark';
+        });
+        $$('[data-demo-fit]').forEach(function (b) { pc.components.fit.init(b); });
+
+        // --- legacy menu: own handlers + the pureCss.menus registry ----------
+        $$('[data-demo-legacy]').forEach(function (root) {
+            var trigger = $('.legacy__trigger', root), menu = $('.legacy__menu', root);
+            var registered = false;
+            function isOpen() { return menu.classList.contains('legacy__menu--open'); }
+            function close() { menu.classList.remove('legacy__menu--open'); trigger.setAttribute('aria-expanded', 'false'); }
+            function open() {
+                if (!registered) { pc.menus.register(close); registered = true; }
+                pc.menus.closeOthers(close);
+                menu.classList.add('legacy__menu--open');
+                trigger.setAttribute('aria-expanded', 'true');
+            }
+            trigger.addEventListener('click', function (e) { e.stopPropagation(); isOpen() ? close() : open(); });
+            menu.addEventListener('click', function () { close(); });
+            document.addEventListener('click', function (e) { if (!root.contains(e.target)) close(); });
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'Escape' || e.defaultPrevented || !isOpen()) return;
+                if (!$('#sloppy').checked) e.preventDefault();
+                close();
+                trigger.focus();
+            });
+        });
+
+        // --- web component stand-in: only the km-overlay-activate event --------
+        // Same contract as web-components-core registerOverlay(): announce on open
+        // with our own source, dismiss when anyone else in the default group opens.
+        $$('[data-demo-km]').forEach(function (root) {
+            var trigger = $('.legacy__trigger', root), menu = $('.legacy__menu', root);
+            var source = {};
+            function isOpen() { return menu.classList.contains('legacy__menu--open'); }
+            function close() { menu.classList.remove('legacy__menu--open'); trigger.setAttribute('aria-expanded', 'false'); }
+            function open() {
+                menu.classList.add('legacy__menu--open');
+                trigger.setAttribute('aria-expanded', 'true');
+                document.dispatchEvent(new CustomEvent('km-overlay-activate', { detail: { source: source, group: undefined } }));
+            }
+            document.addEventListener('km-overlay-activate', function (e) {
+                if (e.detail.source !== source && e.detail.group === undefined) close();
+            });
+            trigger.addEventListener('click', function (e) { e.stopPropagation(); isOpen() ? close() : open(); });
+            menu.addEventListener('click', close);
+            document.addEventListener('click', function (e) { if (!root.contains(e.target)) close(); });
+        });
+
+        // --- side panel + modal: pureCss.overlay layers ---------------------
+        function wireLayer(btn, el, opts, extraOpen, extraClose) {
+            var openCls = el.id === 'modal' ? 'modal--open' : 'side-panel--open';
+            function close() { pc.overlay.close(el); }
+            btn.addEventListener('click', function () {
+                if (pc.overlay.isOpen(el)) return close();
+                el.classList.add(openCls);
+                if (extraOpen) extraOpen();
+                pc.overlay.open(el, Object.assign({
+                    trigger: btn,
+                    onClose: function () { el.classList.remove(openCls); if (extraClose) extraClose(); }
+                }, opts));
+                // Fit measures on resize; the toolbar was invisible until now.
+                $$('[data-demo-fit]', el).forEach(function (b) { pc.components.fit.init(b); });
+            });
+            $$('[data-close]', el).forEach(function (b) { b.addEventListener('click', close); });
+        }
+        wireLayer($('#open-panel'), $('#panel'), {});
+        wireLayer($('#open-modal'), $('#modal'), { modal: true },
+            function () { $('#backdrop').classList.add('backdrop--open'); },
+            function () { $('#backdrop').classList.remove('backdrop--open'); });
+
+        // --- readout --------------------------------------------------------
+        function nameOf(el) {
+            if (!el) return '—';
+            var named = el.closest && el.closest('[data-demo-name]');
+            if (named) return named.getAttribute('data-demo-name');
+            if (el.classList && el.classList.contains('pc-fit-flyout__panel')) return '"•••" panel';
+            if (el.classList && el.classList.contains('pc-navmenu__more-menu')) return 'More menu';
+            return (el.tagName || '').toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '');
+        }
+        function openMenus() {
+            var out = [];
+            $$('.pc-fit-flyout__trigger[aria-expanded="true"]').forEach(function (t) { out.push('"•••" of ' + nameOf(t)); });
+            if ($('.pc-navmenu__more-menu--open')) out.push('More menu');
+            $$('.pc-navmenu__item--has-dropdown.is-open').forEach(function (li) {
+                var a = li.querySelector('a'); out.push('dropdown ' + (a ? a.textContent.trim() : ''));
+            });
+            $$('.legacy__menu--open').forEach(function (m) { out.push(nameOf(m)); });
+            return out;
+        }
+        function render() {
+            var menus = openMenus();
+            $('#state').innerHTML =
+                '<b>overlay layers</b> ' + pc.overlay.count() + '<br>' +
+                '<b>top layer</b> ' + nameOf(pc.overlay.top()) + '<br>' +
+                '<b>open menus</b> ' + (menus.length ? menus.length : 0) + '<br>' +
+                (menus.length ? menus.map(function (m) { return '&nbsp;· ' + m; }).join('<br>') : '&nbsp;· none') + '<br>' +
+                '<b>focus</b> ' + nameOf(document.activeElement) +
+                (document.activeElement && document.activeElement.classList.contains('pc-fit-flyout__trigger') ? ' "•••"' : '');
+        }
+        var log = $('#log');
+        function note(kind, text) {
+            var li = document.createElement('li');
+            var t = new Date().toTimeString().slice(3, 8);
+            li.innerHTML = t + ' <span class="k">' + kind + '</span> ' + text;
+            log.insertBefore(li, log.firstChild);
+            while (log.children.length > 60) log.removeChild(log.lastChild);
+        }
+        pc.events.on('overlay:open', function (d) { note('overlay:open', nameOf(d && d.el)); });
+        pc.events.on('overlay:close', function (d) { note('overlay:close', nameOf(d && d.el) + ' (' + (d && d.reason) + ')'); });
+        pc.events.on('menu:opened', function () { note('menu:opened', 'closeOthers ran'); });
+        document.addEventListener('km-overlay-activate', function () { note('km-overlay-activate', 'announced'); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') note('key', 'Esc'); }, true);
+        document.addEventListener('pointerdown', function (e) { note('press', nameOf(e.target)); }, true);
+        // Menus open and close without events; poll the DOM for the state box.
+        setInterval(render, 150);
+        render();
+    })();
+    </script>
+</body>
+</html>

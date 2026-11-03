@@ -69,6 +69,9 @@
   --base-selected-bg-hover: #{$base-selected-bg-hover};
   --base-selected-text-color: #{$base-selected-text-color};
   --base-selected-outline: #{$base-selected-outline};
+  --base-drop-target-bg: #{$base-drop-target-bg};
+  --base-drop-target-bg-active: #{$base-drop-target-bg-active};
+  --base-drop-target-border-color: #{$base-drop-target-border-color};
   --base-focused-bg: #{$base-focused-bg};
   --base-focused-text-color: #{$base-focused-text-color};
   --base-focused-outline: #{$base-focused-outline};
@@ -292,6 +295,7 @@
   --base-space-lg: 2.4;
   --base-space-xl: 3.2;
   --base-space-2xl: 4.8;
+  --base-tree-indent: #{$base-tree-indent};  // per tree level, same multiplier convention
 
   // === Elevation / shadow scale (WS7.10) ===
   // Offsets fixed; colour referenced from --base-shadow-color so shadows theme
@@ -309,6 +313,19 @@
   --base-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --base-ease-out: cubic-bezier(0, 0, 0.2, 1);
   --base-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --base-scroll-behavior: #{$base-scroll-behavior};
+
+  // === Loader — one loading indicator (shape, spin, speed, size) ===
+  --base-loader-icon: #{$base-loader-icon};
+  --base-loader-rotate: #{$base-loader-rotate};
+  --base-loader-duration: #{$base-loader-duration};
+  --base-loader-size: #{$base-loader-size};
+
+  // === Breakpoints — the layout lines, shared with the web components ===
+  // From the compiled $mobile-breakpoint / $tablet-breakpoint, so the token
+  // always equals the line pure-css's @media rules use.
+  --base-breakpoint-mobile: #{$mobile-breakpoint};
+  --base-breakpoint-tablet: #{$tablet-breakpoint};
 
   // === Z-index scale — generic stacking tiers (WS7.12) ===
   // The shared contract the shell + overlays coordinate against. App-specific
@@ -319,6 +336,51 @@
   --base-z-popover: #{$z-index-popover};
   --base-z-toast: #{$z-index-toast};
   --base-z-tooltip: #{$z-index-tooltip};
+
+  // Motion levels (as the contract, rc08): data-motion="none | snappy | smooth"
+  // on any element sets the four speeds + scroll behaviour for its subtree; the
+  // nearest one wins. web-components-core's `motion` attribute writes the same
+  // data-motion. Emitted at the root (outside the :root rule this mixin sits in)
+  // and AFTER it; the values are the contract's (and core's MOTION_PRESETS).
+  @at-root {
+    [data-motion="none"] {
+      --base-duration-fast: 0s;
+      --base-duration-normal: 0s;
+      --base-duration-medium: 0s;
+      --base-duration-slow: 0s;
+      --base-scroll-behavior: auto;
+    }
+    [data-motion="snappy"] {
+      --base-duration-fast: 0.05s;
+      --base-duration-normal: 0.08s;
+      --base-duration-medium: 0.12s;
+      --base-duration-slow: 0.15s;
+      --base-scroll-behavior: smooth;
+    }
+    [data-motion="smooth"] {
+      --base-duration-fast: 0.15s;
+      --base-duration-normal: 0.25s;
+      --base-duration-medium: 0.35s;
+      --base-duration-slow: 0.45s;
+      --base-scroll-behavior: smooth;
+    }
+
+    // Reduced motion (as the contract): no transitions from the durations,
+    // instant programmatic scrolling, and a loader that slows but never stops.
+    // On every data-motion element too, and after the levels (same
+    // specificity), so the OS setting beats even "smooth".
+    @media (prefers-reduced-motion: reduce) {
+      :root,
+      [data-motion] {
+        --base-duration-fast: 0s;
+        --base-duration-normal: 0s;
+        --base-duration-medium: 0s;
+        --base-duration-slow: 0s;
+        --base-scroll-behavior: auto;
+        --base-loader-duration: 1.5s;
+      }
+    }
+  }
 }
 
 // ============================================================================

@@ -13,7 +13,9 @@
  *     parent
  *   - A parent whose href is "#"/empty   → pure toggle (never navigates); the
  *     (a bare toggler, e.g. "More ›")      2nd tap closes it.
- *   - Tap outside / Escape               → close all open.
+ *   - Tap outside                        → close all open.
+ *   - Escape                             → close the innermost open one (one
+ *                                          level per press).
  *
  * It only engages on `(hover: none)` devices — desktop / hover-capable input
  * keeps the plain CSS hover-reveal and normal link navigation, untouched.
@@ -66,27 +68,39 @@
         if (a) a.setAttribute('aria-expanded', on ? 'true' : 'false');
     }
 
+    // Each open dropdown is a non-modal pureCss.overlay layer in group 'menu':
+    // opening one closes the other menus (fit flyouts, the More menu, sibling
+    // dropdowns) but keeps the ones it was opened from, so a submenu keeps its
+    // parent open. The stack handles Esc (top layer first), outside taps,
+    // aria-expanded and closing a submenu with its parent.
+    function overlay() { return window.pureCss && window.pureCss.overlay; }
+
     function openItem(li) {
-        // Close everything that isn't `li` or one of its ancestors, so opening a
-        // nested submenu keeps its parents open but folds away sibling branches.
+        li.classList.add(OPEN);
+        var ov = overlay();
+        if (ov) {
+            ov.open(li, { group: 'menu', trigger: directLink(li), onClose: function () { li.classList.remove(OPEN); } });
+            return;
+        }
+        // No runtime: close sibling branches by hand, keep ancestors.
         var open = document.querySelectorAll(PARENT + '.' + OPEN);
         for (var i = 0; i < open.length; i++) {
             if (open[i] === li || open[i].contains(li)) continue;
-            open[i].classList.remove(OPEN);
-            setExpanded(open[i], false);
+            closeItem(open[i]);
         }
-        li.classList.add(OPEN);
         setExpanded(li, true);
     }
 
     function closeItem(li) {
+        var ov = overlay();
+        if (ov && ov.isOpen(li)) { ov.close(li, 'api'); return; }
         li.classList.remove(OPEN);
         setExpanded(li, false);
     }
 
     function closeAll() {
         var open = document.querySelectorAll(PARENT + '.' + OPEN);
-        for (var i = 0; i < open.length; i++) closeItem(open[i]);
+        for (var i = open.length - 1; i >= 0; i--) closeItem(open[i]);
     }
 
     function onClick(e) {
@@ -130,8 +144,13 @@
         // else: open + real href → fall through, browser follows the link.
     }
 
+    // Esc without the runtime (the overlay stack handles it otherwise).
     function onKey(e) {
-        if (e.key === 'Escape' || e.keyCode === 27) closeAll();
+        if (overlay()) return;
+        if (e.key !== 'Escape' && e.keyCode !== 27) return;
+        if (e.defaultPrevented || !document.querySelector(PARENT + '.' + OPEN)) return;
+        e.preventDefault();
+        closeAll();
     }
 
     // A11y: advertise the popup + initial collapsed state on each parent's own

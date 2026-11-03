@@ -146,7 +146,7 @@
     border: $border-width-base solid var(--pc-border-color);
     border-radius: var(--pc-border-radius);
     box-shadow: $shadow-lg;
-    z-index: 1100;
+    z-index: 2; // local: the fixed navbar is its own stacking context (page tier: $z-index-navbar)
     padding: $spacing-xs 0;
     margin-top: 0;
     list-style: none;
@@ -165,7 +165,7 @@
         inset-inline-start: 100%; // RTL: flips to right: 100%
         width: 6.4px; // Small invisible bridge
         height: 100%;
-        z-index: 1099;
+        z-index: 1; // local, just under the dropdown
       }
 
       // Show nested dropdown on hover (hover devices only — see above).
@@ -281,7 +281,7 @@
   // and positioned by JS; fit.js toggles --open to reveal it. The
   // compound selector outweighs the base `.pc-navmenu__dropdown { display:none }`.
   &__more-menu {
-    z-index: $z-index-navbar + 10; // above the fixed navbar
+    z-index: $z-index-navbar-popup;
 
     &.pc-navmenu__more-menu--open {
       display: block !important;

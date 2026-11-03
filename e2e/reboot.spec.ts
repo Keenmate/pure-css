@@ -21,8 +21,8 @@ test('native controls take the theme primary via accent-color', async ({ page })
         accent: getComputedStyle(document.getElementById('radio')!).accentColor,
         primary: getComputedStyle(document.documentElement).getPropertyValue('--base-primary-color').trim(),
     }));
-    expect(primary).toBe('#0ea5e9');
-    expect(accent).toBe('rgb(14, 165, 233)');
+    expect(primary).toBe('#3b82f6');
+    expect(accent).toBe('rgb(59, 130, 246)');
 });
 
 test('box-sizing is border-box on elements', async ({ page }) => {

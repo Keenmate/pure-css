@@ -410,6 +410,36 @@
   // One trigger (pinned in the container, ignored by fit) + one panel (on body)
   // per container, created lazily and hidden when empty.
   var flyouts = [];
+
+  // A fit menu (the "•••" flyout, the navbar More menu) opens as a non-modal
+  // pureCss.overlay layer in group 'menu': the stack closes the other menus,
+  // handles Esc / outside presses / aria-expanded / focus return, and lifts the
+  // panel (on <body>) above the panel or modal it was opened from.
+  // Placement: pureCss.position.anchor (bottom-end of the trigger, flips / shifts
+  // to stay on screen, follows scroll and resize) when Floating UI is loaded;
+  // otherwise `fallbackPlace` pins it under the trigger's end edge.
+  function openMenuLayer(panel, trigger, onClose, fallbackPlace) {
+    var pos = window.pureCss.position;
+    var placed = null;
+    if (pos && pos.isAvailable()) {
+      panel.style.right = '';
+      placed = pos.anchor(panel, trigger, { placement: 'bottom-end', inheritThemeFrom: trigger });
+    } else {
+      fallbackPlace();
+      window.addEventListener('scroll', fallbackPlace, true);
+      window.addEventListener('resize', fallbackPlace);
+    }
+    window.pureCss.overlay.open(panel, {
+      group: 'menu', raise: true, trigger: trigger,
+      onClose: function (reason) {
+        if (placed) placed.destroy();
+        window.removeEventListener('scroll', fallbackPlace, true);
+        window.removeEventListener('resize', fallbackPlace);
+        onClose(reason);
+      }
+    });
+  }
+
   function flyoutFor(container) {
     for (var i = 0; i < flyouts.length; i++) if (flyouts[i].container === container) return flyouts[i];
     var trigger = document.createElement('button');
@@ -429,18 +459,13 @@
       panel.style.left = 'auto';
       panel.style.right = Math.max(4, window.innerWidth - r.right) + 'px';
     }
-    function close() { panel.classList.remove('pc-fit-flyout__panel--open'); trigger.setAttribute('aria-expanded', 'false'); }
-    function open() { reposition(); panel.classList.add('pc-fit-flyout__panel--open'); trigger.setAttribute('aria-expanded', 'true'); }
-    trigger.addEventListener('click', function (e) {
-      e.stopPropagation();
-      if (panel.classList.contains('pc-fit-flyout__panel--open')) close(); else open();
-    });
-    document.addEventListener('click', function (e) {
-      if (e.target !== trigger && !trigger.contains(e.target) && !panel.contains(e.target)) close();
-    });
-    window.addEventListener('resize', function () {
-      if (panel.classList.contains('pc-fit-flyout__panel--open')) reposition();
-    });
+    function isOpen() { return panel.classList.contains('pc-fit-flyout__panel--open'); }
+    function close() { window.pureCss.overlay.close(panel, 'api'); }
+    function open() {
+      panel.classList.add('pc-fit-flyout__panel--open');
+      openMenuLayer(panel, trigger, function () { panel.classList.remove('pc-fit-flyout__panel--open'); }, reposition);
+    }
+    trigger.addEventListener('click', function () { if (isOpen()) close(); else open(); });
     f.close = close;
     container.appendChild(trigger);
     document.body.appendChild(panel);
@@ -659,28 +684,16 @@
     function isOpen() { return menu.classList.contains('pc-navmenu__more-menu--open'); }
     function openMenu() {
       if (menu.children.length === 0) return;
-      position();
       menu.classList.add('pc-navmenu__more-menu--open');
       moreLi.classList.add('is-open');
-      moreLink.setAttribute('aria-expanded', 'true');
-      window.addEventListener('scroll', position, true);
-      window.addEventListener('resize', position);
-      setTimeout(function () { document.addEventListener('mousedown', onDocClick); }, 0);
+      openMenuLayer(menu, moreLink, function () {
+        menu.classList.remove('pc-navmenu__more-menu--open');
+        moreLi.classList.remove('is-open');
+      }, position);
     }
-    function closeMenu() {
-      menu.classList.remove('pc-navmenu__more-menu--open');
-      moreLi.classList.remove('is-open');
-      moreLink.setAttribute('aria-expanded', 'false');
-      window.removeEventListener('scroll', position, true);
-      window.removeEventListener('resize', position);
-      document.removeEventListener('mousedown', onDocClick);
-    }
-    function onDocClick(e) {
-      if (menu.contains(e.target) || moreLi.contains(e.target)) return;
-      closeMenu();
-    }
+    function closeMenu() { window.pureCss.overlay.close(menu, 'api'); }
     moreLink.addEventListener('click', function (e) {
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault();
       if (isOpen()) closeMenu(); else openMenu();
     });
     menu.addEventListener('click', function (e) {

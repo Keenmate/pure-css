@@ -17,7 +17,7 @@ $navbar-search-reserve-width: 18rem !default;
   height: $navbar-height;
   background-color: var(--pc-navbar-bg, var(--base-main-bg));
   border-bottom: $border-width-base solid var(--pc-navbar-border-color, var(--base-border-color));
-  z-index: $z-index-navbar; // 2000
+  z-index: $z-index-navbar;
   display: flex;
   align-items: center;
   justify-content: center; // Center for constrained mode

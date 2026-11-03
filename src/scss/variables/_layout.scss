@@ -3,6 +3,8 @@
 // Dimensions, containers, breakpoints, and structural measurements
 // ============================================================================
 
+@use 'base' as *;
+
 // NOTE: 10px rem base - all rem values are now in 10px units (1rem = 10px)
 
 // Layout dimensions
@@ -34,9 +36,9 @@ $burger-transform-offset: 3px !default;
 $burger-menu-margin-left: 0.3rem !default; // ~3px (was 0.2rem)
 
 // Responsive breakpoints
-$mobile-breakpoint: 768px !default;
-$tablet-breakpoint: 1024px !default;
-$tablet-breakpoint-min: 769px !default;
+$mobile-breakpoint: $base-breakpoint-mobile !default;
+$tablet-breakpoint: $base-breakpoint-tablet !default;
+$tablet-breakpoint-min: $mobile-breakpoint + 1px !default;
 $sidebar-width-tablet: 16rem !default;     // 160px (was 10rem)
 
 // Scrollbar

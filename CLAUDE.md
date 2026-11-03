@@ -24,7 +24,12 @@ not drift.
 make build      # or: npm run build — compile src/scss -> dist/css (all 7 artifacts)
 make watch      # rebuild the bundle on change (npm run watch)
 make sizes      # build, then print artifact byte sizes
+make check      # build, then the pre-publish gate (npm run check) — see below
 make verify     # clean + build + npm pack (what would be published)
+npm run dev     # Vite demo + e2e server on :15200 (port from ../web-components/components.json)
+npm test        # Playwright e2e (boots/reuses the dev server); core-interop.spec.ts
+                #   needs ../web-components-core (skips without it: interop NOT verified)
+npm run catalog # regenerate components.json / COMPONENTS.md (--check: report only)
 make publish-rc # publish X.Y.Z-rcN under the `rc` dist-tag (does NOT move `latest`)
 make publish    # publish as `latest`
 ```
@@ -37,6 +42,14 @@ artifact after editing its source, run that single script rather than the full
 `dist/` is **committed** — consumers vendor the built CSS without a Sass
 toolchain, so any SCSS change must be followed by a rebuild and the regenerated
 `dist/` committed alongside it. Building requires no `npm install` beyond `sass`.
+
+**Before publishing:** `scripts/check-conventions.mjs` checks everything since the
+last published `v*` tag: naming (`pc-*` BEM, `--base-*` / `--pc-*`, `data-pc-*`,
+bus events), `var()` fallbacks, `dist/` + catalog freshness, `--base-*` name and
+value parity with `../base-css-variables`, CHANGELOG state, new duplicate rules.
+Errors block; deliberate exceptions go in its `ALLOW` list with a reason. The
+`/verify` command runs it and adds the judgment review (duplication, placement,
+docs); `/publish` step 7 runs it too.
 
 Note on Windows: the Makefile pins the recipe shell to Git's full `bash.exe`
 because GNU make otherwise picks a bare `sh.exe` that breaks npm/npx shims.
@@ -78,22 +91,32 @@ variables, and every Keenmate component all read the same variables, overriding
 repo `../base-css-variables`, a plain-CSS `light-dark()` file for standalone web
 components). That package is the **parent**; pure-css's `$base-*` SCSS is a *mirror* of
 it — pure-css conforms, it does not own the list. The default values track pure-admin
-**Corporate** (accent `#0ea5e9`, slate surfaces). **Going-forward rule: author a new
+**Corporate** (slate surfaces) with a blue-500 primary `#3b82f6` (base-css-variables
+2.0.0-rc05; was Corporate's sky `#0ea5e9`). **Going-forward rule: author a new
 `--base-*` token in base-css-variables FIRST, then mirror it into `_base.scss` + the
 emit mixin.** `scripts/check-base-parity.mjs` guards this — it fails if pure-css's
 emitted `--base-*` names drift from the contract (4 dead tokens are allow-listed).
 Run it after any `--base-*` change: `node scripts/check-base-parity.mjs` (builds read
 `dist/css/base.css`, so `npm run build` first).
 
-### The `@import` / `!default` mechanism (important, do not "fix")
+### The variables module (`@use` / `@forward` + `!default`)
 
-`variables/_index.scss` uses `@import` (not `@forward`) **on purpose** so all
-variable modules share one global scope. This lets a theme set `$base-*` values
-*before* importing, and the `!default` flags skip the already-defined ones. When
-`_base-css-variables.scss` needs the vars under a `@use` module loader, it
-`@use 'variables/index' as *` — Sass hoists those members into the importer's
-global scope where theme overrides already live. Order in `_index.scss` matters:
-`base` first, then the modules that derive from it.
+Since 2.0.0-rc01 there is no `@import` in `src/scss` (the old pipeline silently
+dropped some theme overrides). `variables/_index.scss` `@forward`s every
+variables module, so the whole `$`-vocabulary is ONE configurable module. Each
+derived module (`_colors`, `_layout`, `_system`, `_typography`, …) must
+`@use 'base' as *` itself to see `$base-*` — forgetting it is an "Undefined
+variable" build error. A theme configures the module once, before anything else
+loads it:
+
+```scss
+@use '@keenmate/pure-css/scss/variables' with ($base-primary-color: #4f46e5);
+```
+
+Every later `@use` of the index (the entry points, pure-admin-core) gets that same
+configured instance, and the derived `!default`s compute from the overrides.
+Order in `_index.scss` matters: `base` first, then the modules that derive from it.
+(The build scripts still pass `--silence-deprecation=import`; it's a leftover.)
 
 ### Entry points → dist artifacts
 
@@ -132,8 +155,50 @@ registry, shared `config`, `components.initAll`) and the engines hang off it:
   `navbar-collapse.js` (nav folding via `data-pc-fit-nav`), so there is **no
   `navbar-collapse.js`** — comments/markup naming it are stale.
 - `navbar-dropdown.js` — tap-toggle nav dropdowns/submenus (`.is-open`).
+- `sidebar-drawer.js` — the sidebar as a drawer (mobile layout + `body.sidebar-overlay`),
+  opened as a `pureCss.overlay` layer.
 - `sidebar-resize.js` — drag-to-resize the sidebar.
+- `sidebar-flyout.js` — submenu flyouts for the icon-collapsed sidebar.
 - `container-breakpoint.js` — container-query breakpoint driver.
+- `position.js` — `pureCss.position.anchor()`, placement of floating panels (a port,
+  see below). Needs `vendor/floating-ui.min.js` (Floating UI 1.8.0, vendored unmodified).
+
+Two layout signals, don't mix them up: `pureCss.viewport.breakpoint` is the
+**layout** bucket by window width (`mobile` ≤ 768 / `tablet` ≤ 1024 / `desktop`,
+the same lines as the `@media` rules and web-components-core's `env.breakpoint`;
+`viewport:breakpoint` fires only on a flip). `pureCss.device.class` is **what kind
+of device** (capability: a mouse is `desktop` at any width). Code that needs "are
+we in the mobile layout" reads `viewport.breakpoint` — don't re-derive it from
+`innerWidth`. Every overlay opens through `pureCss.overlay.open()` (see
+`OVERLAY_PLAN.md` one level up), menus included: a new menu opens as a layer with
+`{ group: 'menu', raise: true }` and does NOT add its own Esc / outside-click
+listeners. `pureCss.menus` (register / closeOthers) is only the bridge for menus
+that aren't layers yet (pure-admin's split button, overflow menu).
+`demo/menus-overlays.html` is the manual test bench for all of it.
+
+**Same core as web-components-core (`../web-components-core`).** pure-css and the
+web components stay independent (no code import either way), but where they do the
+same job the logic is the same, so a bug found in one is fixed in both:
+- `position.js` is a **port** of core's `src/positioning/anchor.ts` +
+  `containing-block.ts` (+ `dom/composed-tree.ts`): same option names, defaults,
+  middleware order, same Floating UI version. Its header records the core version /
+  commit it was ported from. Change one → change the other, and bump that line.
+- The overlay stack speaks core's `km-overlay-activate` event (`src/overlay/active-overlay.ts`):
+  every layer announces itself in the default group; activations from others close our
+  `'menu'` layers. `ALL_GROUPS` is `Symbol.for('km-overlay-all-groups')` (core rc18+); the
+  older per-bundle `Symbol()` is still matched by description.
+- `overlay.lockBodyScroll` ↔ core's `src/overlay/scroll-lock.ts`: ONE lock, shared state on
+  `globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX, scrollY, style } | null }`.
+  Both sides pin the same six body properties (`position top left right width overflow`)
+  and only on 0→1, unpin only on 1→0, so either side can undo the other's pin. Don't add
+  a property to the pin (or an attribute) on one side only.
+- `device.class` ↔ core `classifyDevice`; `viewport.breakpoint` ↔ core `env.breakpoint`
+  (768 / 1024 from `--base-breakpoint-*`, changed in SCSS, not at runtime). pure-css
+  deliberately ignores core's runtime `configureBreakpoints()` / `km-breakpoints-change`:
+  `viewport.breakpoint` must match the compiled `@media` lines, which can't move;
+  `overlay.observeKeyboardInset` ↔ core's.
+- Core's CHANGELOG flags changes to `anchor.ts` / `containing-block.ts` with
+  "pure-css port affected": carry those into `position.js`.
 
 The runtime is load-order-safe (`window.pureCss = window.pureCss || {}`) and
 stands alone when pure-admin is absent; `pure-admin.js` adopts the same buses by

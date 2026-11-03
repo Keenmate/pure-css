@@ -19,15 +19,15 @@ test('base.css emits the default accent tokens at :root', async ({ page }) => {
             base: cs.getPropertyValue('--base-primary-color').trim()
         };
     });
-    expect(pc).toBe('#0ea5e9');
-    expect(base).toBe('#0ea5e9');
+    expect(pc).toBe('#3b82f6');
+    expect(base).toBe('#3b82f6');
 
     // ...and it renders: default .text-primary is the primary FOREGROUND —
     // the fill 45% toward black (--base-primary-text-color), not the fill itself.
     const color = await page
         .locator('#default-primary')
         .evaluate((el) => getComputedStyle(el).color);
-    expect(color).toBe('color(srgb 0.0301961 0.355882 0.502549)');
+    expect(color).toBe('color(srgb 0.127255 0.280392 0.530588)');
 });
 
 test('overriding --pc-primary-text-color re-themes .text-primary live', async ({ page }) => {
@@ -42,4 +42,45 @@ test('--base-border-color flows through --pc-border-color to a rendered border',
         .locator('#border-el')
         .evaluate((el) => getComputedStyle(el).borderTopColor);
     expect(borderColor).toBe('rgb(0, 128, 0)');
+});
+
+// Motion levels (base-css-variables rc08): data-motion on any element sets the
+// four speeds + scroll behaviour for its subtree; the nearest one wins, and
+// prefers-reduced-motion beats every level.
+test.describe('motion levels (data-motion)', () => {
+    const speeds = (page) => page.evaluate(() => {
+        const read = (el: Element) => {
+            const cs = getComputedStyle(el);
+            return ['fast', 'normal', 'medium', 'slow'].map((k) => cs.getPropertyValue(`--base-duration-${k}`).trim())
+                .concat(cs.getPropertyValue('--base-scroll-behavior').trim());
+        };
+        const outer = document.createElement('section');
+        const inner = document.createElement('div');
+        outer.appendChild(inner);
+        document.body.appendChild(outer);
+        const out: Record<string, string[]> = { root: read(document.documentElement) };
+        for (const level of ['none', 'snappy', 'smooth']) {
+            outer.setAttribute('data-motion', level);
+            out[level] = read(inner);           // inherited by the subtree
+        }
+        outer.setAttribute('data-motion', 'smooth');
+        inner.setAttribute('data-motion', 'none');
+        out.nearest = read(inner);              // the nearest data-motion wins
+        return out;
+    });
+
+    test('each level sets the contract speeds; the nearest one wins', async ({ page }) => {
+        const s = await speeds(page);
+        expect(s.root).toEqual(['0.1s', '0.15s', '0.25s', '0.3s', 'smooth']);
+        expect(s.none).toEqual(['0s', '0s', '0s', '0s', 'auto']);
+        expect(s.snappy).toEqual(['0.05s', '0.08s', '0.12s', '0.15s', 'smooth']);
+        expect(s.smooth).toEqual(['0.15s', '0.25s', '0.35s', '0.45s', 'smooth']);
+        expect(s.nearest).toEqual(['0s', '0s', '0s', '0s', 'auto']);
+    });
+
+    test('prefers-reduced-motion beats every level, even "smooth"', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const s = await speeds(page);
+        for (const k of ['root', 'none', 'snappy', 'smooth']) expect(s[k]).toEqual(['0s', '0s', '0s', '0s', 'auto']);
+    });
 });

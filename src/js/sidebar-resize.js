@@ -28,14 +28,13 @@
 
     var STORAGE_KEY = 'sidebar-width'; // persisted in px
 
-    // Below this width the sidebar is an overlay drawer — resize is meaningless.
-    // Single-sourced from window.pureCss.config.mobileBreakpoint (which derives
-    // from the --pc-mobile-breakpoint CSS var / SCSS $mobile-breakpoint), so this
-    // guard and the CSS `.pc-sidebar-resize { display: none }` mobile rule can't
-    // drift apart. Falls back to 768 if the namespace isn't present yet.
-    function mobileMax() {
-        var pa = window.pureCss;
-        return (pa && pa.config && pa.config.mobileBreakpoint) || 768;
+    // In the mobile layout the sidebar is an overlay drawer — resize is
+    // meaningless. pureCss.viewport.breakpoint uses the same line as the CSS
+    // `.pc-sidebar-resize { display: none }` mobile rule, so they can't drift
+    // apart. Falls back to 768 if the runtime isn't loaded.
+    function isMobileLayout() {
+        var vp = window.pureCss && window.pureCss.viewport;
+        return vp && vp.breakpoint ? vp.breakpoint === 'mobile' : window.innerWidth <= 768;
     }
 
     var sidebar = null;
@@ -126,7 +125,7 @@
     function startResize(e) {
         // Skip when the sidebar is collapsed or on mobile (overlay mode).
         if (document.body.classList.contains('sidebar-hidden') ||
-            window.innerWidth <= mobileMax()) {
+            isMobileLayout()) {
             return;
         }
 

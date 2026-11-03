@@ -13,7 +13,9 @@
 // (getComputedStyle can't resolve calc in an unregistered custom property).
 // These also give CSS consumers named motion tokens as runtime vars.
 :root {
-  --pc-mobile-breakpoint: #{$mobile-breakpoint};
+  --pc-breakpoint-mobile: #{$mobile-breakpoint};
+  --pc-breakpoint-tablet: #{$tablet-breakpoint};
+  --pc-mobile-breakpoint: #{$mobile-breakpoint}; // DEPRECATED alias of --pc-breakpoint-mobile (pure-admin / keen still read it)
   --pc-transition-fast: #{$transition-fast};
   --pc-transition-normal: #{$transition-normal};
   --pc-transition-medium: #{$transition-medium};
@@ -47,7 +49,7 @@
       inset-inline-start: 0; // RTL: flips to right
       bottom: 0;
       width: $drawerWidth;
-      z-index: 1050;
+      z-index: $z-index-sidebar;
       background-color: var(--pc-sidebar-bg, var(--base-page-bg));
       opacity: 1;
       overflow-y: auto;
@@ -85,7 +87,7 @@
       inset-inline: 0; // RTL: covers full width
       bottom: 0;
       background-color: $mobile-backdrop-bg;
-      z-index: 1040;
+      z-index: $z-index-sidebar-scrim;
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
@@ -114,9 +116,8 @@
       // page behind must not scroll (otherwise dragging the scrim strip scrolls
       // the content under the fixed drawer, exposing that the drawer is only
       // viewport-high). This covers desktop browsers + Android; iOS Safari ignores
-      // body{overflow:hidden} for touch scroll, so the toggle also applies a
-      // position:fixed body lock in JS (demo layout.mustache). See
-      // docs/mobile-sidebar-overlay.md.
+      // body{overflow:hidden} for touch scroll, so sidebar-drawer.js also pins
+      // the body (position:fixed) through pureCss.overlay.lockBodyScroll().
       overflow: hidden;
 
       .pc-layout__sidebar,
@@ -168,7 +169,7 @@
 
 // Desktop opt-in: `body.sidebar-overlay` turns the sidebar into a temporary
 // floating drawer — the "overlay" sidebar behaviour. The burger toggles
-// `.sidebar-visible`; a tap on the scrim/outside closes it (demo JS). Gated
+// `.sidebar-visible`; a tap on the scrim/outside closes it (sidebar-drawer.js). Gated
 // ABOVE the mobile breakpoint: at/below it the media query already renders the
 // sidebar as a 90vw drawer, so the desktop rules would only fight it (and widen
 // a phone drawer to 288px). Uses the normal $sidebar-width so the drawer floats

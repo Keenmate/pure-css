@@ -13,17 +13,22 @@
 
 $theme-color-scheme: light !default;
 
-// Z-index scale (increments of 1000 for easy adjustment).
-// The generic stacking tiers stay here as a shared foundation contract so the
-// shell (navbar/sidebar) and pure-admin overlays coordinate against one scale.
-// App-specific panel tiers ($z-index-detail-panel-card / -profile-panel /
-// -command-palette / -settings-panel) moved to pure-admin-core
-// (variables/_components.scss) — pure-css renders none of those surfaces.
-$z-index-base: 0 !default;
+// Z-index scale — the PAGE-LEVEL stacking order. Every layer that competes
+// with the page (shell, overlays, popups) takes its number from here, never a
+// bare literal. Elements that only stack inside their own component use small
+// local numbers inside a stacking context (isolation: isolate) instead.
+// App-specific panel tiers (profile / detail / settings / command palette)
+// live in pure-admin-core (variables/_components.scss) — pure-css renders none
+// of those surfaces. Full order, low to high:
+//   content 1000 · sidebar scrim 1040 · sidebar 1050 · navbar 4000 ·
+//   navbar popup 4010 · [core: detail panel 4500 · profile 5000] ·
+//   modal backdrop 6000 · modal 7000 · dropdown 7500 · popover 7600 ·
+//   toast 8000 · tooltip 9000 · [core: settings 10000 · command palette 10500]
 $z-index-content: 1000 !default;
-$z-index-sidebar: 2000 !default;
-$z-index-sidebar-fixed: 3000 !default;
+$z-index-sidebar-scrim: 1040 !default;  // drawer backdrop (body::before)
+$z-index-sidebar: 1050 !default;        // sidebar over the content: drawer, icon-collapse rail
 $z-index-navbar: 4000 !default;
+$z-index-navbar-popup: $z-index-navbar + 10 !default; // panels moved to <body> from the navbar (fit flyout, More menu)
 $z-index-modal-backdrop: 6000 !default;
 $z-index-modal: 7000 !default;
 $z-index-toast: 8000 !default;

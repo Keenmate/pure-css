@@ -26,6 +26,8 @@
 // The SCSS source is still read — but only to attribute each component to its
 // defining partial(s). Re-run after changing any pc-* class or utility:
 //   npm run catalog
+// `--check` writes nothing and exits 1 if either file is stale (used by
+// scripts/check-conventions.mjs).
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +39,13 @@ const SCSS = join(ROOT, 'src', 'scss');
 const DIST = join(ROOT, 'dist', 'css');
 const BUNDLE_CSS = join(DIST, 'pure-css.css');
 const UTILITIES_CSS = join(DIST, 'utilities.css');
+const CHECK = process.argv.includes('--check');
+const staleFiles = [];
+const emit = (file, content) => {
+  const path = join(ROOT, file);
+  if (!CHECK) return writeFileSync(path, content);
+  if (!existsSync(path) || readFileSync(path, 'utf8') !== content) staleFiles.push(file);
+};
 
 function need(path) {
   if (!existsSync(path)) {
@@ -290,7 +299,7 @@ const manifest = {
     classes: utilClasses,
   },
 };
-writeFileSync(join(ROOT, 'components.json'), JSON.stringify(manifest, null, 2) + '\n');
+emit('components.json', JSON.stringify(manifest, null, 2) + '\n');
 
 // ---- render COMPONENTS.md -------------------------------------------------
 const md = [];
@@ -339,7 +348,16 @@ for (const f of utilityFamilies) {
   md.push(`| ${f.name} | ${f.count} | ${f.examples.map((x) => `\`${x}\``).join(', ')}${f.count > f.examples.length ? ' …' : ''} |`);
 }
 md.push('');
-writeFileSync(join(ROOT, 'COMPONENTS.md'), md.join('\n'));
+emit('COMPONENTS.md', md.join('\n'));
+
+if (CHECK) {
+  if (staleFiles.length) {
+    console.error(`STALE: ${staleFiles.join(', ')} — run \`npm run catalog\``);
+    process.exit(1);
+  }
+  console.log('OK  catalog is up to date');
+  process.exit(0);
+}
 
 console.log(`OK  ${manifest.totals.components} pc-* components · ${manifest.totals.pcSelectors} pc-* selectors · ` +
   `${manifest.totals.utilityClasses} utilities (${manifest.totals.utilityFamilies} families)`);

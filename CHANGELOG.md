@@ -3,7 +3,170 @@
 All notable changes to `@keenmate/pure-css` are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [2.0.0-rc04] — 2026-10-21
+## [2.0.0-rc05] — 2026-10-26
+
+Mirrors `@keenmate/base-css-variables` 2.0.0-rc08.
+
+### Added
+
+- **Overlay stack: `pureCss.overlay.open(el, opts)`.** Every overlay (modal, dialog, drawer, side
+  panel, popover) opens as a layer and gets the same behaviour: ONE Esc listener closes only the
+  topmost layer (a menu / popover that handles Esc itself calls `preventDefault()` and the stack
+  skips it); a press outside closes layers from the top down until one contains it; `lockScroll`
+  layers share one ref-counted page lock; `trapFocus` layers keep Tab inside; on close focus goes
+  back to the `trigger` (or what was focused at open), and the trigger gets `aria-expanded`. Options:
+  `modal` (= lockScroll + trapFocus), `lockScroll`, `trapFocus`, `closeOnEsc`, `closeOnOutside`,
+  `trigger`, `inside`, `initialFocus`, `returnFocus`, `canClose`, `onClose(reason)`,
+  `group` (opening closes the other open layers of the group, except the ones it was opened
+  from; group `'menu'` = one open menu at a time, and any layer opening closes the open menus),
+  `raise` (lift an element moved to `<body>` above the layer it was opened from). Closing a layer
+  closes the layers opened from inside it. Returns a handle `{ el, close(reason), isTop() }`; also
+  `close(el)`, `isOpen(el)`, `get(el)`, `top()`, `count()`, `closeGroup(name)`. Elements marked
+  `data-pc-overlay-ignore` (menus moved to `<body>` that aren't layers) count as inside. Emits
+  `overlay:open` / `overlay:close` on the event bus.
+- **`pureCss.menus`** bridges menus that aren't overlay layers (pure-admin's split button,
+  overflow menu): `register(close)` + `closeOthers(close)` on open closes the registered menus and
+  the open `'menu'` layers; a `'menu'` layer opening closes the registered menus.
+- **Menus and the web components close each other.** The overlay stack joins
+  `@keenmate/web-components-core`'s `km-overlay-activate` event (its "one open at a time"
+  channel): every layer that opens announces itself in the default group, so an open
+  multiselect / date picker / command palette dropdown closes; their activations close our open
+  menus. `ALL_GROUPS` (`dismissAllOverlays()`) is `Symbol.for('km-overlay-all-groups')` from core
+  rc18; components on older core create a per-bundle Symbol, recognised by its description.
+  `pureCss.overlay.announce()` for code that opens something without the stack.
+- **One scroll lock with the web components.** `overlay.lockBodyScroll()` shares its state with
+  web-components-core's (rc18) on `globalThis[Symbol.for('km-scroll-lock')]` =
+  `{ count, saved: { scrollX, scrollY, style } | null }`: a pure-css modal and a web component's
+  fullscreen sheet hold one count, whoever locks first pins the body, whoever releases last
+  restores it. The pin is core's: `position: fixed` + `top` / `left` at minus the scroll offset,
+  `right: 0`, `width: 100%`, `overflow: hidden` (iOS-safe), and the jump back is instant.
+  New `overlay.isScrollLocked()`. (Replaces the unreleased rc05 lock's `data-pc-scroll-locked`
+  attribute and scrollbar padding: neither could be undone by the other side. Reserve the
+  scrollbar's space with `html { scrollbar-gutter: stable }`, as pure-admin does.)
+- **`position.js`: `pureCss.position.anchor(floating, reference, opts)`.** Places a floating panel
+  against its trigger and keeps it there (flip, shift, follow scroll / resize, width matching,
+  height / width caps, arrow, placement lock, fixed-containing-block handling and drift report).
+  A port of web-components-core's `anchor()` (1.0.0-rc15 @ 1882e6f): same options, defaults
+  and middleware order, so the shell and the web components place panels the same way. Needs
+  **`src/js/vendor/floating-ui.min.js`**: Floating UI 1.8.0 (MIT), the version core pins,
+  vendored unmodified. Load order: `vendor/floating-ui.min.js` → `pure-css.js` → `position.js`
+  → engines.
+- **Sidebar drawer: `sidebar-drawer.js`** (`pureCss.components.sidebarDrawer`: open / close /
+  toggle / isOpen / isDrawerMode). The mobile and desktop-overlay sidebar drawer as an overlay layer:
+  page lock, Esc, tap on the scrim, the burger gets `active` + `aria-expanded` and focus back;
+  crossing the mobile breakpoint closes it. Desktop hide / icon-collapse stays app logic
+  (`isDrawerMode()` picks the branch). Until now every consumer wrote this itself.
+- **`pureCss.viewport.breakpoint`** — the layout bucket by window width: `'mobile'` (≤ 768),
+  `'tablet'` (≤ 1024), `'desktop'`; the same lines as the CSS `@media` rules and the same name and
+  meaning as web-components-core's `env.breakpoint`. `viewport:breakpoint` fires only when the
+  bucket flips. The lines come from `config.mobileBreakpoint` / `config.tabletBreakpoint` (new),
+  read from the compiled `--pc-breakpoint-mobile` / `--pc-breakpoint-tablet` (new) — the value
+  pure-css's own `@media` rules use — else `--base-breakpoint-*`, else 768 / 1024.
+  `sidebar-drawer.js` and `sidebar-resize.js` use it instead of their own width checks. For "what
+  kind of device", keep using `pureCss.device.class`.
+- **Contract tokens from base-css-variables rc06 / rc07**, mirrored into `variables/_base.scss` and
+  emitted: `--base-breakpoint-mobile` / `-tablet` (from `$base-breakpoint-*`, which now drive
+  `$mobile-breakpoint` / `$tablet-breakpoint`, so one value sets the `@media` rules and both
+  variables), `--base-drop-target-bg` / `-bg-active` / `-border-color`, `--base-loader-icon` /
+  `-rotate` / `-duration` / `-size`, `--base-scroll-behavior`, `--base-tree-indent`.
+- **Reduced motion, as the contract:** under `prefers-reduced-motion: reduce` the
+  `--base-duration-*` tokens are `0s`, `--base-scroll-behavior` is `auto` and the loader slows to
+  `1.5s`. pure-css never emitted this block before, so its durations ignored the preference.
+- **Motion levels, as the contract (rc08):** `data-motion="none | snappy | smooth"` on any element
+  (`<html>`, a section, a component) sets the four `--base-duration-*` speeds and
+  `--base-scroll-behavior` for its subtree; the nearest one wins. web-components-core's `motion`
+  attribute writes the same `data-motion`, so on a pure-css page it now has rules to land on.
+  Reduced motion applies to every `[data-motion]` element too and wins over all levels. Emitted
+  by `output-base-css-variables` (at the root, after `:root`), so themes that include the mixin
+  get them as well.
+- **Named shell z-index tiers**: `$z-index-sidebar-scrim` (1040), `$z-index-sidebar` (1050, the
+  drawer and the icon-collapse rail), `$z-index-navbar-popup` (navbar + 10, the fit flyout and More
+  menu). The scale comment in `variables/_system.scss` lists the full page-level order including
+  pure-admin's panel tiers. Same values as before.
+
+### Changed
+
+- **DEPRECATED: `--pc-mobile-breakpoint`** → `--pc-breakpoint-mobile`, so the name matches its
+  contract token `--base-breakpoint-mobile` like every other `--pc-*` / `--base-*` pair. The old
+  name is still emitted (pure-admin, keen-pure-admin and keen-docs read it) and goes in a later
+  release.
+- **`lockBodyScroll()` is iOS-safe.** It pins `<body>` with `position: fixed` (iOS Safari ignores
+  `overflow: hidden` for touch scrolling) and puts the page back at the same scroll position on
+  release; still ref-counted. If the page scrollbar disappears (no `scrollbar-gutter: stable`), its
+  width is padded back. `body[data-pc-scroll-locked]` marks the locked state.
+- **Navbar dropdown, fit flyout and More menu close on Esc and stop it there** (`preventDefault`),
+  so an overlay under them stays open; the fit flyout and More menu didn't close on Esc before.
+- **BREAKING (SCSS): `$z-index-base` and `$z-index-sidebar-fixed` removed** (never used);
+  `$z-index-sidebar` is now the sidebar-over-content tier (1050, was an unused 2000).
+- **Default primary is blue-500 `#3b82f6`** (`$base-primary-color`, was Corporate's sky
+  `#0ea5e9`), as in the contract. Sky read too light as text and on its own tint, and the
+  derived primary text (`--pc-primary-text-color`, 45% toward black) turned teal-grey; blue keeps
+  its hue. Everything derived from the primary follows (hover / active, tints, `.text-primary`,
+  selected / focused item states, focus borders); native controls' `accent-color` too. Themes
+  that set `$base-primary-color` (all pure-admin themes) are unaffected; the rest of the default
+  theme stays Corporate.
+
+### Fixed
+
+- **`hidden` always hides.** The reboot adds `[hidden] { display: none !important; }`. The
+  browser's own rule lost to any component that sets `display`, so `<button class="pa-btn" hidden>`
+  stayed visible (inline-flex).
+- **Fit flyout "•••" shows when it's open.** The open state (`aria-expanded="true"`) used the
+  same `--pc-hover-bg` as hover, so it looked identical; it now uses `--base-active-bg`. Both
+  states also drop their literal `rgba(0,0,0,…)` fallbacks, which the contract check flagged
+  (`--base-hover-bg` is derived) and which were near-invisible in dark mode.
+- **Menus are overlay layers: one open at a time, never hidden behind a panel.** The fit
+  flyouts ("•••"), the navbar More menu and the navbar dropdowns now open as non-modal
+  `pureCss.overlay` layers in group `'menu'`, instead of each handling Esc and outside clicks
+  itself. Fixed along the way:
+  - a second flyout opened next to the first (each trigger's click stopped propagation), and
+    Esc closed only one of them;
+  - a "•••" menu opened inside a modal or side panel rendered **behind** it (the panel moved to
+    `<body>` kept the navbar-popup z-index, 4010) and couldn't be clicked; it is now lifted
+    above the layer it was opened from;
+  - Esc order inside a panel or modal no longer depends on every menu calling `preventDefault()`:
+    the stack closes the top layer only;
+  - a "•••" or More menu near the bottom or edge of the window ran off screen; with Floating UI
+    loaded it now flips and shifts to stay visible (`pureCss.position.anchor`), and it follows
+    the trigger on scroll. In RTL, `bottom-end` aligns to the trigger's left edge.
+
+  Behaviour change: Esc in a navbar dropdown closes one level per press (the submenu, then its
+  parent) instead of all of them.
+- **`overlay.observeKeyboardInset()` cleanup** cancels a pending frame, which could re-apply the
+  inline height after the panel closed (same fix as web-components-core's).
+
+### Internal
+
+- **Dev server serves `/dist/*` straight from disk** (`vite.config.ts`, no-store). Vite's CSS cache
+  and a watcher that missed sass rewriting `dist/` meant a running server kept the OLD bundle after
+  `npm run build`, and the e2e suite passed against it.
+- **Pre-publish gate: `scripts/check-conventions.mjs`** (`npm run check`, `make check`; run by
+  `/publish` step 7). Checks everything since the last published `v*` tag: naming (`pc-*` BEM,
+  `--base-*` / `--pc-*`, `data-pc-*`, bus events), `var()` reads and their `--base-*` fallbacks,
+  `dist/` and catalog freshness, `--base-*` name parity and fallback values against
+  base-css-variables (`check-base-parity.mjs` + `base-contract-check` on the compiled CSS),
+  CHANGELOG / version state, and new duplicate declarations in the bundle. Line rules fail only on
+  lines changed since the tag. The `/verify` command adds the judgment review on top.
+- **`build-catalog.mjs --check`** reports a stale `components.json` / `COMPONENTS.md` without
+  writing them.
+- **e2e** (101 tests):
+  - `menus.spec.ts`: menus as layers (one open, Esc order, menus inside a panel / modal on
+    top, the registry bridge, touch submenus, the More menu), `km-overlay-activate` with a
+    web-component stand-in, menu placement and its no-Floating-UI fallback;
+  - `overlay.spec.ts`: the layer stack, the shared scroll lock, the keyboard inset;
+  - `position.spec.ts`: `anchor()` options in a real browser (defaults, offset, flip / shift,
+    matchWidth, maxHeight, freeze, autoUpdate / destroy, arrow, theme, containing block + drift);
+  - `core-interop.spec.ts`: bundles the **real** `../web-components-core` scroll lock and
+    overlay coordination at test time and runs them with pure-css in one page (all 4 lock /
+    release orders, menus ↔ core overlays, `dismissAllOverlays()`). Skips with a reason when
+    the sibling checkout is missing;
+  - `viewport-breakpoint.spec.ts`: buckets, flip-only event, drawer closes on a mobile crossing.
+- **Demo:** `demo/fit-flyout.html` — two live fit toolbars with the "•••" flyout;
+  `demo/menus-overlays.html` — every menu and overlay on one page (navbar More + dropdowns,
+  "•••" on the page / in a side panel / in a modal, a registry-only "legacy" menu) with a live
+  readout of the layer stack and a scenario checklist.
+
+## [2.0.0-rc04] — 2026-10-21 [PUBLISHED]
 
 Mirrors `@keenmate/base-css-variables` 2.0.0-rc03 (the full role contract); `check-base-parity`
 passes at 183 tokens and every new value matches the contract.

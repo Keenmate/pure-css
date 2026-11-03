@@ -25,9 +25,10 @@
   color: inherit;
   cursor: pointer;
 
-  &:hover { background: var(--pc-hover-bg, var(--base-hover-bg, rgba(0, 0, 0, 0.05))); }
+  &:hover { background: var(--pc-hover-bg, var(--base-hover-bg)); }
   &:focus-visible { outline: 2px solid var(--pc-primary-color, var(--base-primary-color)); outline-offset: 1px; }
-  &[aria-expanded='true'] { background: var(--pc-hover-bg, var(--base-hover-bg, rgba(0, 0, 0, 0.08))); }
+  // Open reads one step stronger than hover, so it shows while the pointer is away.
+  &[aria-expanded='true'] { background: var(--base-active-bg); }
 }
 
 // The three dots, drawn so the sink needs no icon-font dependency.
@@ -55,7 +56,7 @@
 // Panel — appended to <body>, positioned by JS (fixed, near the trigger).
 .pc-fit-flyout__panel {
   position: fixed;
-  z-index: $z-index-navbar + 10;
+  z-index: $z-index-navbar-popup;
   display: none;
   min-width: 20rem;
   max-width: 32rem;

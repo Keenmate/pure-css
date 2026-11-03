@@ -35,7 +35,7 @@
   width: 6px;
   height: 100%;
   cursor: ew-resize;
-  z-index: 100;
+  z-index: 100; // local, inside the sidebar
   // Own the touch gesture. Without this the browser's touch-action heuristic can
   // interpret a drag as a scroll/pan and CANCEL the touch sequence after
   // touchstart — so touchmove never reaches the resize handler and the drag

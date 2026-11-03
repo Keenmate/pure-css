@@ -119,26 +119,77 @@ Every class the package emits is listed in [`COMPONENTS.md`](./COMPONENTS.md) (m
 
 ### The app-shell runtime (`./js`)
 
-The shell's behaviour (nav fit/collapse, dropdowns, drag-to-resize, container
+The shell's behaviour (nav fit/collapse, dropdowns, the sidebar drawer, drag-to-resize, container
 breakpoints) ships as dependency-free source JS via the `./js` export — no
 bundler required, drop it in with `<script>` tags (`pure-css.js` first):
 
 ```html
 <link rel="stylesheet" href="node_modules/@keenmate/pure-css/dist/css/pure-css.css">
+<script src="node_modules/@keenmate/pure-css/src/js/vendor/floating-ui.min.js"></script>
 <script src="node_modules/@keenmate/pure-css/src/js/pure-css.js"></script>
+<script src="node_modules/@keenmate/pure-css/src/js/position.js"></script>
 <script src="node_modules/@keenmate/pure-css/src/js/fit.js"></script>
 <script src="node_modules/@keenmate/pure-css/src/js/navbar-dropdown.js"></script>
+<script src="node_modules/@keenmate/pure-css/src/js/sidebar-drawer.js"></script>
 <script src="node_modules/@keenmate/pure-css/src/js/sidebar-resize.js"></script>
 <script src="node_modules/@keenmate/pure-css/src/js/sidebar-flyout.js"></script>
 <script src="node_modules/@keenmate/pure-css/src/js/container-breakpoint.js"></script>
 ```
 
+| Script | What it does |
+|---|---|
+| `vendor/floating-ui.min.js` | [Floating UI](https://floating-ui.com) 1.8.0 (MIT), unmodified: the same version `@keenmate/web-components-core` pins. Optional; without it menus fall back to a simple under-the-trigger placement. Skip it if the page already loads Floating UI. |
+| `pure-css.js` | The runtime (`window.pureCss`) every engine below builds on. Load it first (after Floating UI). |
+| `position.js` | `pureCss.position.anchor(floating, reference, opts)`: places a panel next to its trigger, flips and shifts it to stay on screen, follows scroll and resize. A port of web-components-core's `anchor()`, same options. |
+| `fit.js` | Folds what doesn't fit in a row: navbar items into a "More" menu, `data-pc-fit` slots hidden, stepped down or moved (e.g. into a "•••" menu). |
+| `navbar-dropdown.js` | Tap-to-open navbar dropdowns and submenus on touch devices. |
+| `sidebar-drawer.js` | The sidebar as a drawer: in the mobile layout and with `body.sidebar-overlay`. `pureCss.components.sidebarDrawer.open / close / toggle / isOpen / isDrawerMode`. |
+| `sidebar-resize.js` | Drag the sidebar's edge to resize it; the width persists. |
+| `sidebar-flyout.js` | Submenu flyouts for the icon-collapsed sidebar. |
+| `container-breakpoint.js` | Container-width breakpoints on any element (`data-pc-breakpoints`). |
+
 Each engine self-initialises on `DOMContentLoaded`. After injecting shell markup later (SPA route
 change, server-rendered patch), re-wire it with `window.pureCss.components.initAll(scope)`.
 
-`window.pureCss` also exposes an event bus and live `viewport` / `colorScheme` /
-`device` sources. The runtime is optional — shell CSS is authored no-JS-safe, so
-the styling stands on its own and the JS only adds the interactive behaviour.
+What `window.pureCss` offers your own code:
+
+- **`events`** — the event bus: `on(topic, fn)` returns an unsubscribe, plus `once`, `off`, `emit`.
+- **`viewport`** — `{ width, height, orientation, breakpoint }`, kept live. `breakpoint` is the
+  **layout** bucket by window width: `'mobile'` (≤ 768px), `'tablet'` (≤ 1024px), `'desktop'`,
+  the same lines as the CSS `@media` rules (`$mobile-breakpoint` / `$tablet-breakpoint`) and the
+  same meaning as `env.breakpoint` in the Keenmate web components. Events: `viewport:resize`
+  (throttled to a frame), `viewport:orientation`, and `viewport:breakpoint`, which fires only when
+  the bucket changes.
+- **`device`** — `{ class, isTouchPrimary }`: **what kind of device** this is, not how wide the
+  window is. A mouse device is `'desktop'` at any width; a touch device is `'mobile'` when its
+  shorter side is under 600px (so a phone in landscape stays `'mobile'`), else `'tablet'`.
+  Use `viewport.breakpoint` for layout, `device.class` for how something should open
+  (e.g. fullscreen on a phone).
+- **`overlay`** — one stack for every overlay (modal, drawer, panel, popover):
+  `overlay.open(el, { modal, lockScroll, trapFocus, trigger, onClose, … })` returns a handle. Esc
+  closes only the topmost layer, a press outside closes layers from the top down, `lockScroll`
+  layers share one page lock (iOS-safe), `modal` layers trap Tab, and focus goes back to the
+  `trigger` on close. `overlay.lockBodyScroll()` is available on its own too; it is the same lock
+  the web components use (one count, shared through `Symbol.for('km-scroll-lock')`), and
+  `overlay.isScrollLocked()` tells whether anyone holds it.
+  Menus are layers too: `{ group: 'menu', raise: true }` keeps one menu open at a time (a submenu
+  keeps its parent), closes open menus when a panel or modal opens, and lifts a menu above the
+  panel or modal it was opened from. The "•••" and More menus and the navbar dropdowns all work
+  this way.
+- **`menus`** — the bridge for a menu that isn't a layer: `register(close)` once, then
+  `closeOthers(close)` when it opens; it and the layered menus close each other.
+- **Working with the web components.** The overlay stack speaks their `km-overlay-activate`
+  event (web-components-core's "one open at a time" channel): opening any layer closes an open
+  multiselect / date picker / command palette dropdown, and opening one of those closes the open
+  menus. Nothing to import on either side.
+- **`position`** — `position.anchor(floating, reference, { placement, offset, shift, matchWidth,
+  lockPlacement, maxHeight, … })` returns `{ update, destroy }`. Same options and defaults as
+  web-components-core's `anchor()` (see the header of `position.js`); needs Floating UI loaded.
+- **`colorScheme`** — the OS light / dark preference (`colorscheme:change`); **`config`** — shared
+  settings such as `mobileBreakpoint` / `tabletBreakpoint`, read from the CSS.
+
+The runtime is optional — shell CSS is authored no-JS-safe, so the styling stands on its own and
+the JS only adds the interactive behaviour.
 
 ### The `--base-*` contract
 

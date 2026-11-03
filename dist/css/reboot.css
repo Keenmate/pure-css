@@ -7,6 +7,10 @@ html {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 h1, h2, h3, h4, h5, h6 {
   margin: 2.4rem 0 0.8rem 0;
   padding: 0;

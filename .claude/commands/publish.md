@@ -32,7 +32,7 @@ Single-package repo, everything at root:
 - **`./package.json`** — `version` field is the source of truth.
 - **`./CHANGELOG.md`** — at the root. Topmost `## [X.Y.Z] — YYYY-MM-DD` heading **without** the `[PUBLISHED]` marker is the WIP section. Note the date separator is an **em-dash** (` — `, U+2014), matching the existing headings.
 - **`./README.md`** — at the root. Carries `## What's New in X.Y.Z` sections near the top (one per release, the **two most recent** retained). **This repo omits the `v` prefix** on the version — headings read `## What's New in 1.0.0-rc02`, not `vX.Y.Z`.
-- **`./dist/css/`** — **committed** (not gitignored). Produced by `npm run build` (Sass). Six artifacts: `pure-css.css` (the bundle), `base.css`, `reboot.css`, `scrollbars.css`, `grid.css`, `utilities.css`. Because `dist/` is vendored for toolchain-free consumers, a rebuild's output **must be staged and committed** with the release.
+- **`./dist/css/`** — **committed** (not gitignored). Produced by `npm run build` (Sass). Seven artifacts: `pure-css.css` (the bundle), `base.css`, `reboot.css`, `component-reset.css`, `scrollbars.css`, `grid.css`, `utilities.css`. Because `dist/` is vendored for toolchain-free consumers, a rebuild's output **must be staged and committed** with the release.
 - **`./src/scss/`** — the SCSS source; published with the package (consumers may `@use` it).
 
 ## CHANGELOG convention in this repo [canonical]
@@ -158,19 +158,27 @@ For every substantive commit or uncommitted change, verify the WIP CHANGELOG sec
 
 ### 7. Tests [per-repo]
 
-**This repo has no test suite** — it's pure SCSS→CSS with no JS runtime. The build (step 8) is the gate: if Sass compiles all six artifacts without error, the release is sound. There is nothing to run here; proceed to the build.
+Run the conventions / contract gate over everything since the last published `v*` tag:
+
+```bash
+npm run build && node scripts/check-conventions.mjs
+```
+
+It checks naming, `--base-*` name **and** value sync with `../base-css-variables` (R4/R5), `dist/` and catalog freshness, CHANGELOG/version state, and new duplicate declarations. **Any error → stop** and report; warnings go into the report for the user to judge. If the user hasn't run `/verify` for this release (the full judgment review: duplication, placement, docs), recommend it before continuing.
+
+The Playwright suite (`npm test`) covers the JS runtime and shell; run it when `src/js/` or shell partials changed since the last tag.
 
 ### 8. Build the package [per-repo]
 
 Run `npm run build` (or `make build`). This runs Sass for each entry point and emits, into `dist/css/`:
-- `pure-css.css` (the full bundle), `base.css`, `reboot.css`, `scrollbars.css`, `grid.css`, `utilities.css`.
+- `pure-css.css` (the full bundle), `base.css`, `reboot.css`, `component-reset.css`, `scrollbars.css`, `grid.css`, `utilities.css`.
 
 If the build errors, stop and report.
 
 After build, do a quick smoke check on the emitted artifacts:
-- All six `dist/css/*.css` files exist and are non-empty.
+- All seven `dist/css/*.css` files exist and are non-empty.
 - `dist/css/base.css` contains `:root` with `--base-` custom properties (the theming contract actually emitted).
-- `dist/css/pure-css.css` contains both the reboot (`font-size:10px`) and grid (`.pa-row`) output (the bundle is complete).
+- `dist/css/pure-css.css` contains both the reboot (`font-size:10px`) and grid (`.pc-row`) output (the bundle is complete).
 
 `make sizes` optionally prints the artifact byte sizes for a sanity glance.
 
@@ -178,7 +186,7 @@ After build, do a quick smoke check on the emitted artifacts:
 
 Run `npm pack --dry-run` and confirm the file list includes:
 
-- `dist/css/` (the six built CSS files)
+- `dist/css/` (the seven built CSS files)
 - `src/scss/` (the SCSS source, exposed via the `./scss` export)
 - `README.md`
 - `CHANGELOG.md`

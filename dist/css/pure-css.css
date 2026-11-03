@@ -15,6 +15,10 @@ html {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 h1, h2, h3, h4, h5, h6 {
   margin: 2.4rem 0 0.8rem 0;
   padding: 0;
@@ -2076,7 +2080,7 @@ body.pc-container-2xl .pc-navbar {
   border: 1px solid var(--pc-border-color);
   border-radius: var(--pc-border-radius);
   box-shadow: 0 4px 12px var(--base-shadow-color);
-  z-index: 1100;
+  z-index: 2;
   padding: 0.4rem 0;
   margin-top: 0;
   list-style: none;
@@ -2094,7 +2098,7 @@ body.pc-container-2xl .pc-navbar {
   inset-inline-start: 100%;
   width: 6.4px;
   height: 100%;
-  z-index: 1099;
+  z-index: 1;
 }
 @media (hover: hover) {
   .pc-navmenu__dropdown li:hover > .pc-navmenu__dropdown {
@@ -2441,7 +2445,7 @@ body.pc-layout--sticky .pc-layout__sidebar {
   display: none;
 }
 .pc-sidebar__search:hover {
-  border-color: #0ea5e9;
+  border-color: #3b82f6;
   color: var(--base-input-text-color);
 }
 .sidebar-hidden .pc-layout__sidebar--icon-collapse .pc-sidebar__search {
@@ -2954,6 +2958,8 @@ body.pc-layout--sticky .pc-layout__inner {
    Mobile and tablet media queries
    ======================================== */
 :root {
+  --pc-breakpoint-mobile: 768px;
+  --pc-breakpoint-tablet: 1024px;
   --pc-mobile-breakpoint: 768px;
   --pc-transition-fast: 0.1s;
   --pc-transition-normal: 0.15s;
@@ -3133,14 +3139,14 @@ body.pc-layout--sticky .pc-layout__inner {
   cursor: pointer;
 }
 .pc-fit-flyout__trigger:hover {
-  background: var(--pc-hover-bg, var(--base-hover-bg, rgba(0, 0, 0, 0.05)));
+  background: var(--pc-hover-bg, var(--base-hover-bg));
 }
 .pc-fit-flyout__trigger:focus-visible {
   outline: 2px solid var(--pc-primary-color, var(--base-primary-color));
   outline-offset: 1px;
 }
 .pc-fit-flyout__trigger[aria-expanded=true] {
-  background: var(--pc-hover-bg, var(--base-hover-bg, rgba(0, 0, 0, 0.08)));
+  background: var(--base-active-bg);
 }
 
 .pc-fit-flyout__dots {
@@ -6257,7 +6263,7 @@ body.pc-layout--sticky .pc-layout__inner {
 }
 
 :root {
-  --base-primary-color: #0ea5e9;
+  --base-primary-color: #3b82f6;
   --base-primary-color-hover: light-dark(color-mix(in srgb, black 15%, var(--base-primary-color)), color-mix(in srgb, white 15%, var(--base-primary-color)));
   --base-primary-color-active: light-dark(color-mix(in srgb, black 30%, var(--base-primary-color)), color-mix(in srgb, white 30%, var(--base-primary-color)));
   --base-primary-bg-subtle: light-dark(color-mix(in srgb, var(--base-primary-color) 10%, transparent), color-mix(in srgb, var(--base-primary-color) 20%, transparent));
@@ -6290,6 +6296,9 @@ body.pc-layout--sticky .pc-layout__inner {
   --base-selected-bg-hover: var(--base-selected-bg);
   --base-selected-text-color: currentColor;
   --base-selected-outline: none;
+  --base-drop-target-bg: var(--base-success-bg-subtle);
+  --base-drop-target-bg-active: var(--base-success-bg-subtle-hover);
+  --base-drop-target-border-color: var(--base-success-color);
   --base-focused-bg: transparent;
   --base-focused-text-color: currentColor;
   --base-focused-outline: var(--base-outline-width) solid var(--base-primary-color);
@@ -6424,6 +6433,7 @@ body.pc-layout--sticky .pc-layout__inner {
   --base-space-lg: 2.4;
   --base-space-xl: 3.2;
   --base-space-2xl: 4.8;
+  --base-tree-indent: 1.6;
   --base-shadow-sm: 0 1px 3px var(--base-shadow-color);
   --base-shadow-md: 0 2px 8px var(--base-shadow-color);
   --base-shadow-lg: 0 4px 12px var(--base-shadow-color);
@@ -6434,12 +6444,56 @@ body.pc-layout--sticky .pc-layout__inner {
   --base-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --base-ease-out: cubic-bezier(0, 0, 0.2, 1);
   --base-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --base-scroll-behavior: smooth;
+  --base-loader-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M21 12a9 9 0 1 1-6.219-8.56%22/%3E%3C/svg%3E");
+  --base-loader-rotate: 1turn;
+  --base-loader-duration: 0.8s;
+  --base-loader-size: 1.25em;
+  --base-breakpoint-mobile: 768px;
+  --base-breakpoint-tablet: 1024px;
   --base-z-dropdown: 7500;
   --base-z-modal-backdrop: 6000;
   --base-z-modal: 7000;
   --base-z-popover: 7600;
   --base-z-toast: 8000;
   --base-z-tooltip: 9000;
+}
+[data-motion=none] {
+  --base-duration-fast: 0s;
+  --base-duration-normal: 0s;
+  --base-duration-medium: 0s;
+  --base-duration-slow: 0s;
+  --base-scroll-behavior: auto;
+}
+
+[data-motion=snappy] {
+  --base-duration-fast: 0.05s;
+  --base-duration-normal: 0.08s;
+  --base-duration-medium: 0.12s;
+  --base-duration-slow: 0.15s;
+  --base-scroll-behavior: smooth;
+}
+
+[data-motion=smooth] {
+  --base-duration-fast: 0.15s;
+  --base-duration-normal: 0.25s;
+  --base-duration-medium: 0.35s;
+  --base-duration-slow: 0.45s;
+  --base-scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-motion] {
+    --base-duration-fast: 0s;
+    --base-duration-normal: 0s;
+    --base-duration-medium: 0s;
+    --base-duration-slow: 0s;
+    --base-scroll-behavior: auto;
+    --base-loader-duration: 1.5s;
+  }
+}
+:root {
   color-scheme: light;
   --pc-main-bg: var(--base-main-bg, light-dark(#ffffff, #1e293b));
   --pc-page-bg: var(--base-page-bg, light-dark(#f8f9fa, #0f172a));
@@ -6450,7 +6504,7 @@ body.pc-layout--sticky .pc-layout__inner {
   --pc-text-color-2: var(--base-text-color-2, color-mix(in srgb, var(--base-text-color-1) 75%, var(--base-main-bg)));
   --pc-text-color-3: var(--base-text-color-3, color-mix(in srgb, var(--base-text-color-1) 55%, var(--base-main-bg)));
   --pc-text-color-4: var(--base-text-color-4, color-mix(in srgb, var(--base-text-color-1) 40%, var(--base-main-bg)));
-  --pc-primary-color: var(--base-primary-color, #0ea5e9);
+  --pc-primary-color: var(--base-primary-color, #3b82f6);
   --pc-primary-color-hover: var(--base-primary-color-hover, light-dark(color-mix(in srgb, black 15%, var(--base-primary-color)), color-mix(in srgb, white 15%, var(--base-primary-color))));
   --pc-primary-color-active: var(--base-primary-color-active, light-dark(color-mix(in srgb, black 30%, var(--base-primary-color)), color-mix(in srgb, white 30%, var(--base-primary-color))));
   --pc-primary-bg-subtle-hover: var(--base-primary-bg-subtle-hover, light-dark(color-mix(in srgb, var(--base-primary-color) 15%, transparent), color-mix(in srgb, var(--base-primary-color) 30%, transparent)));
