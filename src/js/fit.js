@@ -411,38 +411,15 @@
   // per container, created lazily and hidden when empty.
   var flyouts = [];
 
-  // A fit menu (the "•••" flyout, the navbar More menu) opens as a non-modal
-  // pureCss.overlay layer in group 'menu': the stack closes the other menus,
-  // handles Esc / outside presses / aria-expanded / focus return, and lifts the
-  // panel (on <body>) above the panel or modal it was opened from.
-  // Placement: pureCss.position.anchor (bottom-end of the trigger, flips / shifts
-  // to stay on screen, follows scroll and resize) when Floating UI is loaded;
-  // otherwise `fallbackPlace` pins it under the trigger's end edge.
+  // A fit menu (the "•••" flyout, the navbar More menu) opens through
+  // pureCss.menus.open: a non-modal overlay layer in group 'menu' (one menu open,
+  // Esc / outside presses / aria-expanded / focus return, lifted above the panel
+  // or modal it was opened from), at the trigger's bottom-end, inside an open
+  // modal <dialog> when the trigger is in one. Without Floating UI `fallbackPlace`
+  // pins it under the trigger's end edge.
   function openMenuLayer(panel, trigger, onClose, fallbackPlace) {
-    var pos = window.pureCss.position;
-    var placed = null;
-    // Inside an open modal <dialog> / popover the panel must live there too (the top
-    // layer covers <body>); otherwise <body>. Resolved per open.
-    if (pos) {
-      var host = pos.findOverlayContainer(trigger);
-      if (panel.parentNode !== host) host.appendChild(panel);
-    }
-    if (pos && pos.isAvailable()) {
-      panel.style.right = '';
-      placed = pos.anchor(panel, trigger, { placement: 'bottom-end', inheritThemeFrom: trigger });
-    } else {
-      fallbackPlace();
-      window.addEventListener('scroll', fallbackPlace, true);
-      window.addEventListener('resize', fallbackPlace);
-    }
-    window.pureCss.overlay.open(panel, {
-      group: 'menu', raise: true, trigger: trigger,
-      onClose: function (reason) {
-        if (placed) placed.destroy();
-        window.removeEventListener('scroll', fallbackPlace, true);
-        window.removeEventListener('resize', fallbackPlace);
-        onClose(reason);
-      }
+    window.pureCss.menus.open(panel, trigger, {
+      placement: 'bottom-end', portal: true, place: fallbackPlace, onClose: onClose
     });
   }
 

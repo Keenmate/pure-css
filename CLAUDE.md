@@ -170,10 +170,11 @@ the same lines as the `@media` rules and web-components-core's `env.breakpoint`;
 of device** (capability: a mouse is `desktop` at any width). Code that needs "are
 we in the mobile layout" reads `viewport.breakpoint` — don't re-derive it from
 `innerWidth`. Every overlay opens through `pureCss.overlay.open()` (see
-`OVERLAY_PLAN.md` one level up), menus included: a new menu opens as a layer with
-`{ group: 'menu', raise: true }` and does NOT add its own Esc / outside-click
-listeners. `pureCss.menus` (register / closeOthers) is only the bridge for menus
-that aren't layers yet (pure-admin's split button, overflow menu).
+`OVERLAY_PLAN.md` one level up), menus included: a menu opens through
+`pureCss.menus.open(panel, trigger, opts)` (a `{ group: 'menu', raise: true }` layer,
+placed by `position.anchor`, optional `portal`) and does NOT add its own Esc /
+outside-click listeners. `pureCss.menus` register / closeOthers is only the bridge
+for menus that aren't layers yet.
 `demo/menus-overlays.html` is the manual test bench for all of it.
 
 **Same core as web-components-core (`../web-components-core`).** pure-css and the

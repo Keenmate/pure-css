@@ -176,8 +176,10 @@ What `window.pureCss` offers your own code:
   keeps its parent), closes open menus when a panel or modal opens, and lifts a menu above the
   panel or modal it was opened from. The "•••" and More menus and the navbar dropdowns all work
   this way.
-- **`menus`** — the bridge for a menu that isn't a layer: `register(close)` once, then
-  `closeOthers(close)` when it opens; it and the layered menus close each other.
+- **`menus`** — `menus.open(panel, trigger, { placement, offset, matchWidth, portal, onClose })`
+  opens a menu as such a layer and places it against its trigger (it closes itself if the trigger
+  disappears); returns the layer handle. For a menu that isn't a layer: `register(close)` once,
+  then `closeOthers(close)` when it opens; it and the layered menus close each other.
 - **Working with the web components.** The overlay stack speaks their `km-overlay-activate`
   event (web-components-core's "one open at a time" channel): opening any layer closes an open
   multiselect / date picker / command palette dropdown, and opening one of those closes the open

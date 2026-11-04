@@ -24,9 +24,16 @@ Mirrors `@keenmate/base-css-variables` 2.0.0-rc08.
   `close(el)`, `isOpen(el)`, `get(el)`, `top()`, `count()`, `closeGroup(name)`. Elements marked
   `data-pc-overlay-ignore` (menus moved to `<body>` that aren't layers) count as inside. Emits
   `overlay:open` / `overlay:close` on the event bus.
-- **`pureCss.menus`** bridges menus that aren't overlay layers (pure-admin's split button,
-  overflow menu): `register(close)` + `closeOthers(close)` on open closes the registered menus and
-  the open `'menu'` layers; a `'menu'` layer opening closes the registered menus.
+- **`pureCss.menus.open(panel, trigger, opts)`** — how a menu opens: a `{ group: 'menu', raise:
+  true }` layer placed with `position.anchor()` (or, without Floating UI, a fixed spot under the
+  trigger that follows scroll / resize, or your `place()`). Options `placement` (`'bottom-start'`),
+  `offset` (4), `matchWidth`, `anchor` (more anchor options), `portal` (while open the panel lives
+  in the open modal `<dialog>` / popover around the trigger, else `<body>`, and goes back on
+  close), `onClose(reason)`. Closes itself (`'detached'`) when the trigger stops rendering.
+  Returns the layer handle. The fit flyout and More menu use it; so can a framework's menus.
+- **`pureCss.menus`** also bridges menus that aren't overlay layers: `register(close)` +
+  `closeOthers(close)` on open closes the registered menus and the open `'menu'` layers; a
+  `'menu'` layer opening closes the registered menus.
 - **Menus and the web components close each other.** The overlay stack joins
   `@keenmate/web-components-core`'s `km-overlay-activate` event (its "one open at a time"
   channel): every layer that opens announces itself in the default group, so an open

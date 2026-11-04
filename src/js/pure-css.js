@@ -41,8 +41,9 @@
  *                         the web components (one open at a time across both)
  *   pureCss.config        shared UI-behavior baseline (foundation half)
  *   pureCss.components     per-component handles ({init, initAll, …}); initAll(scope)
- *   pureCss.menus          one open menu at a time: menus are overlay layers in the
- *                         'menu' group; register/closeOthers bridge menus that aren't
+ *   pureCss.menus          one open menu at a time: open(panel, trigger, opts) opens a
+ *                         menu as an overlay layer in the 'menu' group and places it;
+ *                         register/closeOthers bridge menus that aren't
  *   pureCss.debug          enable/disable/isEnabled/log/aspects
  */
 (function () {
@@ -652,8 +653,85 @@
   // and calls closeOthers(itsClose) when it opens, which closes the registered
   // menus AND the open 'menu' layers. A 'menu' layer opening closes the
   // registered menus in turn (closeRegistered).
+  //
+  // open(panel, trigger, opts) is how a menu opens as a layer, the one helper
+  // for pure-css's menus and the frameworks' (split button, overflow menu, …):
+  // overlay.open(panel, { group: 'menu', raise: true, trigger }) placed against
+  // `trigger` with position.anchor() (position.js + Floating UI), or without
+  // them a fixed spot under the trigger that follows scroll / resize.
+  //   placement    'bottom-start' (default) | any anchor placement
+  //   offset       4 (default) — gap to the trigger, px
+  //   reference    element to place against (default: the trigger)
+  //   matchWidth   'min' | 'exact' | 'max' against the reference width
+  //   anchor       more anchor() options (merged last)
+  //   portal       true: while open, the panel lives in the open modal <dialog> /
+  //                popover around the trigger, else <body> (out of overflow
+  //                clipping); on close it goes back where it was
+  //   place(panel, reference)  replaces the fallback placement (no Floating UI)
+  //   onClose(reason)  your closing DOM work, however it closes
+  // The menu closes itself ('detached') when the trigger stops rendering.
+  // Returns the overlay handle ({ close(reason), … }).
+  var openMenu = function (panel, trigger, opts) {
+    opts = opts || {};
+    var placement = opts.placement || 'bottom-start';
+    var offset = opts.offset != null ? opts.offset : 4;
+    var pos = pa.position;
+    var reference = opts.reference || trigger;
+    var home = null;
+    if (opts.portal) {
+      home = { parent: panel.parentNode, next: panel.nextSibling };
+      var host = pos && pos.findOverlayContainer ? pos.findOverlayContainer(trigger) : document.body;
+      if (panel.parentNode !== host) host.appendChild(panel);
+    }
+    var detached = function () { return !trigger.isConnected || trigger.getClientRects().length === 0; };
+    var place = opts.place || function () {
+      var r = reference.getBoundingClientRect();
+      panel.style.position = 'fixed';
+      panel.style.top = (r.bottom + offset) + 'px';
+      if (/-end$/.test(placement)) {
+        panel.style.left = 'auto';
+        panel.style.right = Math.max(0, window.innerWidth - r.right) + 'px';
+      } else {
+        panel.style.left = r.left + 'px';
+        panel.style.right = 'auto';
+      }
+    };
+    var handle;
+    var placed = null;
+    var follow = function () {
+      if (detached()) { handle.close('detached'); return; }
+      place(panel, reference);
+    };
+    handle = pa.overlay.open(panel, {
+      group: 'menu', raise: true, trigger: trigger,
+      onClose: function (reason) {
+        if (placed) placed.destroy();
+        window.removeEventListener('scroll', follow, true);
+        window.removeEventListener('resize', follow);
+        if (home && home.parent) home.parent.insertBefore(panel, home.next && home.next.parentNode === home.parent ? home.next : null);
+        if (opts.onClose) opts.onClose(reason);
+      }
+    });
+    if (pos && pos.isAvailable()) {
+      panel.style.right = '';
+      var anchorOpts = {
+        placement: placement, offset: offset, inheritThemeFrom: trigger,
+        beforeComputeCallback: function () { if (detached()) handle.close('detached'); }
+      };
+      if (opts.matchWidth) anchorOpts.matchWidth = opts.matchWidth;
+      if (opts.anchor) Object.keys(opts.anchor).forEach(function (k) { anchorOpts[k] = opts.anchor[k]; });
+      placed = pos.anchor(panel, reference, anchorOpts);
+    } else {
+      follow();
+      window.addEventListener('scroll', follow, true);
+      window.addEventListener('resize', follow);
+    }
+    return handle;
+  };
+
   if (!pa.menus) {
     pa.menus = {
+      open: openMenu,
       closers: [],
       register: function (fn) { this.closers.push(fn); return fn; },
       closeRegistered: function (self) {

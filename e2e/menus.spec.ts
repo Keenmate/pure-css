@@ -347,3 +347,89 @@ test.describe('menu placement (pureCss.position.anchor)', () => {
         await expect.poll(() => geometry(page, 'toolbar A')).toMatchObject({ gapBelow: 4, endDelta: 0 });
     });
 });
+
+// pureCss.menus.open(panel, trigger, opts): the one helper every menu opens through
+// (fit's "•••" / More here; pure-admin's split button / overflow menu / range panel).
+test.describe('pureCss.menus.open', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 1000, height: 700 });
+        await page.goto('/demo/index.html');
+        await page.evaluate(() => {
+            document.body.innerHTML =
+                '<div id="box" style="overflow:hidden;width:300px;height:60px;margin:100px">' +
+                '  <button id="t" style="margin-left:100px;width:80px;height:30px">t</button>' +
+                '  <div id="m" style="width:150px;height:50px;display:none">menu</div>' +
+                '</div><button id="t2">t2</button><div id="m2" style="width:100px;height:40px;display:none">m2</div>';
+            document.documentElement.style.scrollBehavior = 'auto';
+        });
+        await page.addScriptTag({ url: '/src/js/vendor/floating-ui.min.js' });
+        await page.addScriptTag({ url: '/src/js/pure-css.js' });
+        await page.addScriptTag({ url: '/src/js/position.js' });
+    });
+
+    const open = (page, id: string, trigger: string, opts: Record<string, unknown> = {}) => page.evaluate(([id, trigger, opts]) => {
+        const w = window as any;
+        w.__closed = w.__closed || [];
+        const m = document.getElementById(id as string)!;
+        m.style.display = 'block';
+        w['__h_' + id] = w.pureCss.menus.open(m, document.getElementById(trigger as string), Object.assign({
+            onClose: (r: string) => { m.style.display = 'none'; w.__closed.push(id + ':' + r); }
+        }, opts));
+    }, [id, trigger, opts] as const);
+
+    const geo = (page, id = 'm', trigger = 't') => page.evaluate(([id, trigger]) => {
+        const t = document.getElementById(trigger)!.getBoundingClientRect();
+        const m = document.getElementById(id)!.getBoundingClientRect();
+        return { gap: Math.round(m.top - t.bottom), start: Math.round(m.left - t.left), end: Math.round(m.right - t.right) };
+    }, [id, trigger]);
+
+    test('a menu layer, placed bottom-start 4px under the trigger; Esc closes it', async ({ page }) => {
+        await open(page, 'm', 't');
+        await expect.poll(() => geo(page)).toMatchObject({ gap: 4, start: 0 });
+        expect(await page.evaluate(() => { const o = (window as any).pureCss.overlay; return o.isOpen(document.getElementById('m')); })).toBe(true);
+        await expect(page.locator('#t')).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        expect(await page.evaluate(() => (window as any).__closed)).toEqual(['m:escape']);
+    });
+
+    test('placement / offset / matchWidth', async ({ page }) => {
+        await open(page, 'm', 't', { placement: 'bottom-end', offset: 6, matchWidth: 'exact' });
+        await expect.poll(() => geo(page)).toMatchObject({ gap: 6, end: 0 });
+        expect(await page.evaluate(() => document.getElementById('m')!.style.width)).toBe('80px');
+    });
+
+    test('portal: out of the clipping box while open, back in place on close', async ({ page }) => {
+        await open(page, 'm', 't', { portal: true });
+        expect(await page.evaluate(() => document.getElementById('m')!.parentElement === document.body)).toBe(true);
+        await page.evaluate(() => (window as any).__h_m.close('api'));
+        expect(await page.evaluate(() => document.getElementById('m')!.parentElement!.id)).toBe('box');
+        expect(await page.evaluate(() => document.getElementById('m')!.previousElementSibling!.id)).toBe('t');
+    });
+
+    test('one menu at a time', async ({ page }) => {
+        await open(page, 'm', 't');
+        await open(page, 'm2', 't2');
+        expect(await page.evaluate(() => (window as any).__closed)).toEqual(['m:group']);
+    });
+
+    test('closes itself when the trigger stops rendering', async ({ page }) => {
+        await open(page, 'm', 't');
+        await page.evaluate(() => { document.getElementById('t')!.style.display = 'none'; });
+        await expect.poll(() => page.evaluate(() => (window as any).__closed)).toEqual(['m:detached']);
+    });
+
+    test('without Floating UI: the fallback spot under the trigger, or opts.place', async ({ page }) => {
+        await page.evaluate(() => { delete (window as any).FloatingUIDOM; });
+        await open(page, 'm', 't', { placement: 'bottom-end' });
+        await expect.poll(() => geo(page)).toMatchObject({ gap: 4, end: 0 });
+        await page.evaluate(() => (window as any).__h_m.close('api'));
+        await page.evaluate(() => { (window as any).__placed = 0; });
+        await page.evaluate(() => {
+            const w = window as any;
+            const m = document.getElementById('m')!;
+            m.style.display = 'block';
+            w.pureCss.menus.open(m, document.getElementById('t'), { place: () => { w.__placed++; } });
+        });
+        expect(await page.evaluate(() => (window as any).__placed)).toBe(1);
+    });
+});
