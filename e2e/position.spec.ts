@@ -49,7 +49,7 @@ const anchor = (page, opts: Record<string, unknown> = {}) =>
         w.__placed = [];
         w.__drift = null;
         w.__h = w.pureCss.position.anchor(document.getElementById('float'), document.getElementById('ref'),
-            Object.assign({ placedCallback: (p: string) => w.__placed.push(p), driftCallback: (r: unknown) => { w.__drift = r; } }, o));
+            Object.assign({ onPlaced: (p: string) => w.__placed.push(p), onDrift: (r: unknown) => { w.__drift = r; } }, o));
     }, opts);
 
 const rect = (page, id = 'float') => page.evaluate((id) => {
@@ -173,11 +173,158 @@ test('a transformed ancestor: shouldUseFixedContainingBlock still lands the pane
     expect(await page.evaluate(() => (window as any).pureCss.position.getFixedPositionOffsetParent(document.getElementById('float')).id)).toBe('host');
 });
 
-test('contain: paint (a containing block the heuristic ignores) → driftCallback names the culprit', async ({ page }) => {
+
+// contain: paint | layout | strict | content and content-visibility: auto trap fixed
+// descendants in every engine (core D-23), so the fixed-CB sugar now finds them.
+for (const css of ['contain:paint', 'contain:layout', 'content-visibility:auto']) {
+    test(`${css} counts as a fixed containing block: the panel lands on target`, async ({ page }) => {
+        await setup(page, { x: 50, y: 40, w: 80, h: 30 }, { w: 150, h: 60 },
+            `position:absolute;left:200px;top:150px;width:500px;height:400px;${css}`);
+        await anchor(page, { shouldUseFixedContainingBlock: true });
+        await expect.poll(() => rect(page)).toMatchObject({ x: 250, y: 224 });
+        expect(await page.evaluate(() => (window as any).__drift)).toBeNull();
+        expect(await page.evaluate(() => (window as any).pureCss.position.getFixedPositionOffsetParent(document.getElementById('float')).id)).toBe('host');
+    });
+}
+
+test('container-type is NOT a fixed containing block', async ({ page }) => {
     await setup(page, { x: 50, y: 40, w: 80, h: 30 }, { w: 150, h: 60 },
-        'position:absolute;left:200px;top:150px;width:500px;height:400px;contain:paint');
-    await anchor(page, { shouldUseFixedContainingBlock: true });
+        'position:absolute;left:200px;top:150px;width:500px;height:400px;container-type:inline-size');
+    expect(await page.evaluate(() => (window as any).pureCss.position.getFixedPositionOffsetParent(document.getElementById('float')) === window)).toBe(true);
+});
+
+test('a platform that misses the containing block → onDrift names the culprit (searched from the panel)', async ({ page }) => {
+    await setup(page, { x: 50, y: 40, w: 80, h: 30 }, { w: 150, h: 60 },
+        'position:absolute;left:200px;top:150px;width:500px;height:400px;transform:translateZ(0);border:5px solid #000');
+    await page.evaluate(() => {
+        const w = window as any;
+        w.__drift = null;
+        // A platform that says "viewport" although the host's transform is the containing block.
+        const platform = Object.assign({}, w.FloatingUIDOM.platform, { getOffsetParent: () => window });
+        w.__h = w.pureCss.position.anchor(document.getElementById('float'), document.getElementById('ref'),
+            { platform, onDrift: (r: unknown) => { w.__drift = r; } });
+    });
     await expect.poll(() => page.evaluate(() => (window as any).__drift && (window as any).__drift.culpritDescription)).toBe('<div#host>');
     const drift = await page.evaluate(() => (window as any).__drift);
-    expect(drift).toMatchObject({ driftX: 200, driftY: 150, culpritCss: expect.stringContaining('contain: paint') });
+    // The padding-box origin: host (200, 150) + its 5px border.
+    expect(drift).toMatchObject({ driftX: 205, driftY: 155, culpritCss: expect.stringMatching(/^transform: /) });
+});
+
+test("Floating UI's own frame: a transformed ancestor without the sugar is no drift", async ({ page }) => {
+    await setup(page, { x: 50, y: 40, w: 80, h: 30 }, { w: 150, h: 60 },
+        'position:absolute;left:200px;top:150px;width:500px;height:400px;transform:translateZ(0)');
+    await anchor(page);
+    await expect.poll(() => rect(page)).toMatchObject({ x: 250, y: 224 });
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => (window as any).__drift)).toBeNull();
+});
+
+test("onDrift is a fixed-strategy diagnosis: strategy 'absolute' never reports", async ({ page }) => {
+    await setup(page, { x: 50, y: 40, w: 80, h: 30 }, { w: 150, h: 60 },
+        'position:absolute;left:200px;top:150px;width:500px;height:400px;transform:translateZ(0)');
+    await page.evaluate(() => {
+        const w = window as any;
+        w.__drift = null;
+        w.__placed = [];
+        const platform = Object.assign({}, w.FloatingUIDOM.platform, { getOffsetParent: () => window });
+        w.__h = w.pureCss.position.anchor(document.getElementById('float'), document.getElementById('ref'),
+            { strategy: 'absolute', platform, onPlaced: (p: string) => w.__placed.push(p), onDrift: (r: unknown) => { w.__drift = r; } });
+    });
+    await expect.poll(() => page.evaluate(() => (window as any).__placed.length)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as any).__drift)).toBeNull();
+});
+
+test('a callback that throws is logged; the other callbacks still run', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await setup(page, { x: 100, y: 100, w: 80, h: 30 }, { w: 150, h: 60 });
+    await page.evaluate(() => {
+        const w = window as any;
+        w.__computed = null;
+        w.__h = w.pureCss.position.anchor(document.getElementById('float'), document.getElementById('ref'), {
+            onPlaced: () => { throw new Error('boom'); },
+            onComputed: (d: unknown) => { w.__computed = d; }
+        });
+    });
+    await expect.poll(() => page.evaluate(() => (window as any).__computed)).toMatchObject({ x: 100, y: 134, placement: 'bottom-start' });
+    expect(errors.some((e) => e.includes('anchor onPlaced threw'))).toBe(true);
+});
+
+test('arrow on a side placement uses half its WIDTH, on top / bottom half its HEIGHT', async ({ page }) => {
+    await setup(page, { x: 300, y: 300, w: 80, h: 30 }, { w: 150, h: 60 });
+    await page.evaluate(() => {
+        const a = document.createElement('div');
+        a.id = 'arrow';
+        a.setAttribute('style', 'position:absolute;width:16px;height:8px');
+        document.getElementById('float')!.appendChild(a);
+        const w = window as any;
+        w.__h = w.pureCss.position.anchor(document.getElementById('float'), document.getElementById('ref'),
+            { placement: 'bottom', arrow: { element: a } });
+    });
+    await expect.poll(() => page.evaluate(() => document.getElementById('arrow')!.style.top)).toBe('-4px');
+    await page.evaluate(() => {
+        const w = window as any;
+        w.__h.destroy();
+        w.__h = w.pureCss.position.anchor(document.getElementById('float'), document.getElementById('ref'),
+            { placement: 'right', arrow: { element: document.getElementById('arrow') } });
+    });
+    await expect.poll(() => page.evaluate(() => document.getElementById('arrow')!.style.left)).toBe('-8px');
+});
+
+test("inheritThemeFrom copies data-bs-theme too, and destroy() restores the panel's own attributes", async ({ page }) => {
+    await setup(page, { x: 100, y: 100, w: 80, h: 30 }, { w: 150, h: 60 });
+    await page.evaluate(() => {
+        const wrap = document.createElement('div');
+        wrap.setAttribute('data-theme', 'dark');
+        wrap.setAttribute('data-bs-theme', 'dark');
+        const ref = document.getElementById('ref')!;
+        ref.parentNode!.insertBefore(wrap, ref);
+        wrap.appendChild(ref);
+        document.getElementById('float')!.setAttribute('data-theme', 'light');
+    });
+    await anchor(page, { inheritThemeFrom: await page.evaluateHandle(() => document.getElementById('ref')) as any });
+    const attrs = () => page.evaluate(() => {
+        const f = document.getElementById('float')!;
+        return { theme: f.getAttribute('data-theme'), bs: f.getAttribute('data-bs-theme') };
+    });
+    expect(await attrs()).toEqual({ theme: 'dark', bs: 'dark' });
+    await page.evaluate(() => (window as any).__h.destroy());
+    expect(await attrs()).toEqual({ theme: 'light', bs: null });
+});
+
+test('a modal <dialog> is top layer: an outer transform is not its containing block; panels mount in it', async ({ page }) => {
+    await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.id = 'host';
+        host.style.transform = 'translateZ(0)';
+        const dialog = document.createElement('dialog');
+        dialog.id = 'dlg';
+        dialog.innerHTML = '<button id="t">t</button><div id="inner"><div id="f"></div></div>';
+        host.appendChild(dialog);
+        document.body.appendChild(host);
+    });
+    const pos = () => page.evaluate(() => {
+        const p = (window as any).pureCss.position;
+        const cb = p.getFixedPositionOffsetParent(document.getElementById('f'));
+        return { cb: cb === window ? 'window' : cb.id, container: p.findOverlayContainer(document.getElementById('t')).id || 'body' };
+    });
+    // Closed dialog: not top layer, the host's transform traps fixed children; panels go to <body>.
+    expect(await pos()).toEqual({ cb: 'host', container: 'body' });
+    await page.evaluate(() => (document.getElementById('dlg') as HTMLDialogElement).showModal());
+    expect(await pos()).toEqual({ cb: 'window', container: 'dlg' });
+});
+
+test('flat tree: a slotted panel resolves through its slot (a transform on the slot wrapper)', async ({ page }) => {
+    await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.id = 'host';
+        const root = host.attachShadow({ mode: 'open' });
+        root.innerHTML = '<div id="wrap" style="transform:translateZ(0)"><slot></slot></div>';
+        host.innerHTML = '<div id="f"></div>';
+        document.body.appendChild(host);
+    });
+    expect(await page.evaluate(() => {
+        const cb = (window as any).pureCss.position.getFixedPositionOffsetParent(document.getElementById('f'));
+        return cb === window ? 'window' : cb.id;
+    })).toBe('wrap');
 });

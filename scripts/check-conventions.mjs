@@ -47,7 +47,7 @@ const ALLOW = [
   // The body-state classes predate the pc- prefix and are shared with pure-admin,
   // keen and svelte (they toggle them); renaming them is a cross-repo breaking change.
   ...['S1', 'J2'].map((rule) => ({ rule, match: /^(sidebar-(hidden|visible|overlay)|loaded)$/, reason: 'shared body-state contract with pure-admin / wrappers' })),
-  { rule: 'J1', match: /^theme$/, reason: 'data-theme is the web components\' theme attribute (C-CS-10); position.js copies it onto portaled panels' },
+  { rule: 'J1', match: /^(theme|bs-theme)$/, reason: 'data-theme is the web components\' theme attribute (C-CS-10), data-bs-theme Bootstrap\'s; position.js copies both onto portaled panels (as core\'s anchor does)' },
   ...['S1', 'J2'].map((rule) => ({ rule, match: /^active$/, reason: 'the burger\'s open state, styled by _navbar-elements.scss .pc-navbar__burger.active' })),
 ];
 // Third-party code shipped as-is (src/js/vendor/): not ours to lint or document per file.

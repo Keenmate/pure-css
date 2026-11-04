@@ -184,7 +184,10 @@ What `window.pureCss` offers your own code:
   menus. Nothing to import on either side.
 - **`position`** — `position.anchor(floating, reference, { placement, offset, shift, matchWidth,
   lockPlacement, maxHeight, … })` returns `{ update, destroy }`. Same options and defaults as
-  web-components-core's `anchor()` (see the header of `position.js`); needs Floating UI loaded.
+  web-components-core's `anchor()` (see the header of `position.js`), including the callbacks
+  `onPlaced` / `onComputed` / `onDrift`; needs Floating UI loaded.
+  `position.findOverlayContainer(trigger)` says where a panel moved out of its container should
+  mount: the open modal `<dialog>` / popover around the trigger, else `<body>`.
 - **`colorScheme`** — the OS light / dark preference (`colorscheme:change`); **`config`** — shared
   settings such as `mobileBreakpoint` / `tabletBreakpoint`, read from the CSS.
 

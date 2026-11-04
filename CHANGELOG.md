@@ -32,22 +32,33 @@ Mirrors `@keenmate/base-css-variables` 2.0.0-rc08.
   channel): every layer that opens announces itself in the default group, so an open
   multiselect / date picker / command palette dropdown closes; their activations close our open
   menus. `ALL_GROUPS` (`dismissAllOverlays()`) is `Symbol.for('km-overlay-all-groups')` from core
-  rc18; components on older core create a per-bundle Symbol, recognised by its description.
+  rc18; components on older core create a per-bundle Symbol, recognised by its description. An
+  activation whose `detail.ancestors` (core rc19) contains our source leaves our menus open.
   `pureCss.overlay.announce()` for code that opens something without the stack.
 - **One scroll lock with the web components.** `overlay.lockBodyScroll()` shares its state with
-  web-components-core's (rc18) on `globalThis[Symbol.for('km-scroll-lock')]` =
-  `{ count, saved: { scrollX, scrollY, style } | null }`: a pure-css modal and a web component's
-  fullscreen sheet hold one count, whoever locks first pins the body, whoever releases last
-  restores it. The pin is core's: `position: fixed` + `top` / `left` at minus the scroll offset,
-  `right: 0`, `width: 100%`, `overflow: hidden` (iOS-safe), and the jump back is instant.
-  New `overlay.isScrollLocked()`. (Replaces the unreleased rc05 lock's `data-pc-scroll-locked`
-  attribute and scrollbar padding: neither could be undone by the other side. Reserve the
-  scrollbar's space with `html { scrollbar-gutter: stable }`, as pure-admin does.)
+  web-components-core's (rc18 / rc19) on `globalThis[Symbol.for('km-scroll-lock')]` =
+  `{ count, saved: { scrollX, scrollY, style, body? } | null }`: a pure-css modal and a web
+  component's fullscreen sheet hold one count, whoever locks first pins the body, whoever releases
+  last restores it. The pin is core's: `position: fixed` + `top` / `left` at minus the scroll
+  offset, `right: 0`, `width: 100%`, `overflow: hidden` (iOS-safe), `padding-right` grown by the
+  scrollbar width so the content doesn't jump, and the jump back is instant. The release restores
+  the body that was pinned (`saved.body`), so a page that swapped `<body>` meanwhile isn't left with
+  a fixed old body or a stripped new one. New `overlay.isScrollLocked()`. (Replaces the unreleased
+  rc05 lock's `data-pc-scroll-locked` attribute, which core couldn't see.)
 - **`position.js`: `pureCss.position.anchor(floating, reference, opts)`.** Places a floating panel
   against its trigger and keeps it there (flip, shift, follow scroll / resize, width matching,
   height / width caps, arrow, placement lock, fixed-containing-block handling and drift report).
-  A port of web-components-core's `anchor()` (1.0.0-rc15 @ 1882e6f): same options, defaults
-  and middleware order, so the shell and the web components place panels the same way. Needs
+  A port of web-components-core's `anchor()` (1.0.0-rc19, unreleased, @ 65d3a22): same options,
+  defaults and middleware order, so the shell and the web components place panels the same way.
+  Callbacks are core rc19's `onPlaced` / `onComputed` / `onDrift`, each isolated (a throw is
+  logged, the others still run); `onDrift` is for `strategy: 'fixed'` only and measures in the
+  frame Floating UI computed in. Fixed containing blocks include `contain: paint | layout |
+  strict | content` and `content-visibility: auto` (not `container-type`), found on the flat tree
+  (through `<slot>`s) and never past a top-layer element. `inheritThemeFrom` copies `data-theme`
+  and `data-bs-theme` and gives the panel its own back on `destroy()`. Also
+  `pureCss.position.findOverlayContainer(trigger)`: the open modal `<dialog>` / popover around a
+  trigger, else `<body>`; the fit flyout and More menu mount there on open, so they work inside a
+  modal dialog. Needs
   **`src/js/vendor/floating-ui.min.js`**: Floating UI 1.8.0 (MIT), the version core pins,
   vendored unmodified. Load order: `vendor/floating-ui.min.js` → `pure-css.js` → `position.js`
   → engines.
@@ -93,7 +104,8 @@ Mirrors `@keenmate/base-css-variables` 2.0.0-rc08.
 - **`lockBodyScroll()` is iOS-safe.** It pins `<body>` with `position: fixed` (iOS Safari ignores
   `overflow: hidden` for touch scrolling) and puts the page back at the same scroll position on
   release; still ref-counted. If the page scrollbar disappears (no `scrollbar-gutter: stable`), its
-  width is padded back. `body[data-pc-scroll-locked]` marks the locked state.
+  width is padded back. `overlay.isScrollLocked()` tells whether a lock is held (see "One scroll
+  lock with the web components").
 - **Navbar dropdown, fit flyout and More menu close on Esc and stop it there** (`preventDefault`),
   so an overlay under them stays open; the fit flyout and More menu didn't close on Esc before.
 - **BREAKING (SCSS): `$z-index-base` and `$z-index-sidebar-fixed` removed** (never used);

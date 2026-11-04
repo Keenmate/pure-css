@@ -287,14 +287,16 @@
     // Ref-counted body-scroll lock, SHARED with @keenmate/web-components-core
     // (src/overlay/scroll-lock.ts): one count and one saved snapshot on
     // globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX,
-    // scrollY, style } | null }, so a pure-css modal and a web component's
+    // scrollY, style, body? } | null }, so a pure-css modal and a web component's
     // fullscreen sheet hold ONE lock. The first lock (0→1, whoever takes it)
-    // records the scroll position and the body's inline styles, then pins the
-    // body (position:fixed at minus the scroll offset + overflow:hidden; iOS
-    // Safari ignores overflow:hidden alone); the last release (1→0) restores the
-    // styles and jumps back instantly. Both sides pin the SAME properties, so
-    // either side can undo the other's pin. Returns an idempotent release fn.
-    var PINNED_PROPERTIES = ['position', 'top', 'left', 'right', 'width', 'overflow'];
+    // records the scroll position, the body's inline styles and the body itself,
+    // then pins it (position:fixed at minus the scroll offset + overflow:hidden;
+    // iOS Safari ignores overflow:hidden alone; padded by the scrollbar width so
+    // the content doesn't jump sideways); the last release (1→0) restores the
+    // styles on the PINNED body (saved.body, else the current one) and jumps back
+    // instantly. Both sides pin the SAME properties, so either side can undo the
+    // other's pin. Returns an idempotent release fn.
+    var PINNED_PROPERTIES = ['position', 'top', 'left', 'right', 'width', 'overflow', 'padding-right'];
     var lockState = function () {
       var key = typeof Symbol === 'function' && Symbol.for ? Symbol.for('km-scroll-lock') : '__kmScrollLock';
       var g = typeof globalThis !== 'undefined' ? globalThis : window;
@@ -306,7 +308,14 @@
       var scrollY = window.scrollY || 0;
       var style = {};
       PINNED_PROPERTIES.forEach(function (prop) { style[prop] = body.style.getPropertyValue(prop); });
-      lockState().saved = { scrollX: scrollX, scrollY: scrollY, style: style };
+      lockState().saved = { scrollX: scrollX, scrollY: scrollY, style: style, body: body };
+      // Pinning removes the page scrollbar (desktop): pad the body by its width.
+      var rootWidth = document.documentElement.clientWidth;
+      var scrollbar = rootWidth > 0 ? window.innerWidth - rootWidth : 0;
+      if (scrollbar > 0) {
+        var padding = parseFloat(getComputedStyle(body).paddingRight) || 0;
+        body.style.setProperty('padding-right', (padding + scrollbar) + 'px');
+      }
       body.style.setProperty('position', 'fixed');
       body.style.setProperty('top', (-scrollY) + 'px');
       body.style.setProperty('left', (-scrollX) + 'px');
@@ -319,7 +328,9 @@
       var saved = s.saved;
       s.saved = null;
       if (!saved) return;
-      var body = document.body;
+      // The element that was pinned: a page that swapped <body> meanwhile keeps the
+      // new body's own styles and the old one isn't left position:fixed.
+      var body = saved.body || document.body;
       PINNED_PROPERTIES.forEach(function (prop) {
         var value = saved.style[prop];
         if (value) body.style.setProperty(prop, value);
@@ -450,6 +461,8 @@
     var onKmActivate = function (e) {
       var d = e.detail || {};
       if (d.source === kmSource) return;
+      // detail.ancestors (core rc19): the opener's chain, which must stay open.
+      if (Array.isArray(d.ancestors) && d.ancestors.indexOf(kmSource) >= 0) return;
       var all = (KM_ALL_GROUPS && d.group === KM_ALL_GROUPS) ||
         (typeof d.group === 'symbol' && d.group.description === 'km-overlay-all-groups');
       if (d.group !== undefined && !all) return;

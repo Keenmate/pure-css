@@ -132,7 +132,7 @@ test.describe('scroll lock shared with the web components', () => {
             s.count++;                        // core joins
             return { count: s.count, scrollY: s.saved.scrollY, keys: Object.keys(s.saved.style).sort() };
         }, KEY);
-        expect(saved).toEqual({ count: 2, scrollY: 500, keys: ['left', 'overflow', 'position', 'right', 'top', 'width'] });
+        expect(saved).toEqual({ count: 2, scrollY: 500, keys: ['left', 'overflow', 'padding-right', 'position', 'right', 'top', 'width'] });
 
         await page.evaluate((r: any) => r(), release);   // pure-css releases: core still holds it
         expect(await page.evaluate(() => document.body.style.position)).toBe('fixed');
@@ -149,6 +149,30 @@ test.describe('scroll lock shared with the web components', () => {
         }, KEY);
         expect(await page.evaluate(() => ({ pos: document.body.style.position, inline: document.body.getAttribute('style') || '', y: scrollY })))
             .toEqual({ pos: '', inline: expect.not.stringMatching(/fixed|overflow/), y: 500 });
+    });
+
+    test('the pinned body is padded by the scrollbar width, and the padding comes back off', async ({ page }) => {
+        await page.evaluate(() => { document.body.style.paddingRight = '3px'; });
+        const scrollbar = await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+        const release = await page.evaluateHandle(() => (window as any).pureCss.overlay.lockBodyScroll());
+        expect(await page.evaluate(() => document.body.style.paddingRight)).toBe(scrollbar > 0 ? `${3 + scrollbar}px` : '3px');
+        await page.evaluate((r: any) => r(), release);
+        expect(await page.evaluate(() => document.body.style.paddingRight)).toBe('3px');
+    });
+
+    test('saved.body: a <body> swapped while locked — the OLD body is unpinned, the new one untouched', async ({ page }) => {
+        const release = await page.evaluateHandle(() => (window as any).pureCss.overlay.lockBodyScroll());
+        const result = await page.evaluate(([key, r]: any) => {
+            const old = document.body;
+            const s = (globalThis as any)[Symbol.for(key)];
+            const recorded = s.saved.body === old;
+            const fresh = document.createElement('body');
+            fresh.style.overflow = 'scroll';
+            document.documentElement.replaceChild(fresh, old);
+            r();
+            return { recorded, oldPos: old.style.position, freshOverflow: fresh.style.overflow, freshPos: fresh.style.position };
+        }, [KEY, release] as const);
+        expect(result).toEqual({ recorded: true, oldPos: '', freshOverflow: 'scroll', freshPos: '' });
     });
 });
 

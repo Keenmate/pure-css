@@ -180,17 +180,20 @@ that aren't layers yet (pure-admin's split button, overflow menu).
 web components stay independent (no code import either way), but where they do the
 same job the logic is the same, so a bug found in one is fixed in both:
 - `position.js` is a **port** of core's `src/positioning/anchor.ts` +
-  `containing-block.ts` (+ `dom/composed-tree.ts`): same option names, defaults,
+  `containing-block.ts` (+ `overlay-container.ts`, `dom/composed-tree.ts`): same option names, defaults,
   middleware order, same Floating UI version. Its header records the core version /
   commit it was ported from. Change one → change the other, and bump that line.
 - The overlay stack speaks core's `km-overlay-activate` event (`src/overlay/active-overlay.ts`):
   every layer announces itself in the default group; activations from others close our
   `'menu'` layers. `ALL_GROUPS` is `Symbol.for('km-overlay-all-groups')` (core rc18+); the
-  older per-bundle `Symbol()` is still matched by description.
+  older per-bundle `Symbol()` is still matched by description. An activation listing our
+  source in `detail.ancestors` (core rc19) doesn't close our menus. Not joined (optional):
+  core's open-overlays registry (`Symbol.for('@keenmate/web-components-core:open-overlays')`).
 - `overlay.lockBodyScroll` ↔ core's `src/overlay/scroll-lock.ts`: ONE lock, shared state on
-  `globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX, scrollY, style } | null }`.
-  Both sides pin the same six body properties (`position top left right width overflow`)
-  and only on 0→1, unpin only on 1→0, so either side can undo the other's pin. Don't add
+  `globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX, scrollY, style, body? } | null }`.
+  Both sides pin the same seven body properties (`position top left right width overflow
+  padding-right`, the last grown by the scrollbar width), restore them on `saved.body`
+  (else the current body), and only on 0→1, unpin only on 1→0, so either side can undo the other's pin. Don't add
   a property to the pin (or an attribute) on one side only.
 - `device.class` ↔ core `classifyDevice`; `viewport.breakpoint` ↔ core `env.breakpoint`
   (768 / 1024 from `--base-breakpoint-*`, changed in SCSS, not at runtime). pure-css

@@ -223,6 +223,17 @@ test.describe('web components coordination (km-overlay-activate)', () => {
         await expect(openMenu(page)).toHaveCount(0);
     });
 
+    test('detail.ancestors (core rc19): an activation opened from our layer leaves our menus open', async ({ page }) => {
+        await page.evaluate(() => document.addEventListener('km-overlay-activate', (e: any) => { (window as any).__ours = e.detail.source; }, { once: true }));
+        await dots(page, 'toolbar A').click();
+        await expect(openMenu(page)).toHaveCount(1);
+        // A component overlay opened from inside our menu: it names our source as an ancestor.
+        await page.evaluate(() => document.dispatchEvent(new CustomEvent('km-overlay-activate', { detail: { source: {}, ancestors: [(window as any).__ours] } })));
+        await expect(openMenu(page)).toHaveCount(1);
+        await page.evaluate(() => document.dispatchEvent(new CustomEvent('km-overlay-activate', { detail: { source: {}, ancestors: [{}] } })));
+        await expect(openMenu(page)).toHaveCount(0);
+    });
+
     test('a registry-only menu opening closes a web component dropdown too (announce)', async ({ page }) => {
         await km(page).locator('.legacy__trigger').click();
         await expect(kmOpen(page)).toHaveCount(1);
@@ -284,6 +295,7 @@ test.describe('menu placement (pureCss.position.anchor)', () => {
         await page.goto('/demo/menus-overlays.html');
     });
 
+    const openMenu = (page) => page.locator('.pc-fit-flyout__panel--open');
     const geometry = (page, name: string) => page.evaluate((n) => {
         const t = document.querySelector(`[data-demo-name="${n}"] .pc-fit-flyout__trigger`)!.getBoundingClientRect();
         const m = document.querySelector('.pc-fit-flyout__panel--open')!.getBoundingClientRect();
@@ -298,6 +310,34 @@ test.describe('menu placement (pureCss.position.anchor)', () => {
     test('flips above the trigger when there is no room below', async ({ page }) => {
         await page.locator('[data-demo-name="toolbar (corner)"] .pc-fit-flyout__trigger').click();
         await expect.poll(() => geometry(page, 'toolbar (corner)')).toMatchObject({ gapAbove: 4, inView: true });
+    });
+
+    test('inside an open modal <dialog> the menu mounts in the dialog (top layer), back on <body> outside', async ({ page }) => {
+        await page.evaluate(() => {
+            const d = document.createElement('dialog');
+            d.id = 'dlg';
+            const tb = document.querySelector('[data-demo-name="toolbar A"]')!;
+            (window as any).__home = [tb.parentNode, tb.nextSibling];
+            d.appendChild(tb);
+            document.body.appendChild(d);
+            d.showModal();
+        });
+        const t = page.locator('[data-demo-name="toolbar A"] .pc-fit-flyout__trigger');
+        await expect(t).toBeVisible();
+        await t.click();
+        await expect(openMenu(page)).toHaveCount(1);
+        expect(await page.evaluate(() => document.querySelector('.pc-fit-flyout__panel--open')!.parentElement!.id)).toBe('dlg');
+        await page.keyboard.press('Escape');
+        await expect(openMenu(page)).toHaveCount(0);
+        await page.evaluate(() => {
+            const [parent, next] = (window as any).__home;
+            const d = document.getElementById('dlg') as HTMLDialogElement;
+            parent.insertBefore(d.querySelector('[data-demo-name="toolbar A"]'), next);
+            d.close();
+        });
+        await t.click();
+        await expect(openMenu(page)).toHaveCount(1);
+        expect(await page.evaluate(() => document.querySelector('.pc-fit-flyout__panel--open')!.parentElement === document.body)).toBe(true);
     });
 
     test('without Floating UI it falls back to the simple placement', async ({ page }) => {

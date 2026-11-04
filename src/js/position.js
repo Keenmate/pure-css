@@ -10,9 +10,10 @@
  *   findContainingBlockCulprit,
  *   describeContainingBlockProps,
  *   detectFixedDrift
+ *   findOverlayContainer           ← src/positioning/overlay-container.ts
  *   composedParent / -Closest      ← src/dom/composed-tree.ts
  *
- * Ported from web-components-core 1.0.0-rc15 @ 1882e6f (2026-11-02). Same option
+ * Ported from web-components-core 1.0.0-rc19 (unreleased) @ 65d3a22 (2026-11-04). Same option
  * names, same defaults, same middleware order. When you change behaviour here,
  * change it there too (and the other way round), and bump the line above.
  *
@@ -36,15 +37,20 @@
  *   shouldAutoUpdate true (default) — follow scroll / resize (Floating UI autoUpdate)
  *   autoUpdateOptions  forwarded to autoUpdate
  *   beforeComputeCallback()  runs before every computation
- *   inheritThemeFrom element — copy its nearest [data-theme] onto the floating element
+ *   inheritThemeFrom element — copy its nearest [data-theme] / [data-bs-theme] onto the
+ *                    floating element (the panel's own values come back on destroy)
  *   platform         custom Floating UI platform (escape hatch)
  *   shouldUseFixedContainingBlock  resolve the fixed containing block from the
- *                    FLOATING element, ignoring contain / container-type
+ *                    FLOATING element, ignoring container-type
  *   flipPadding      extra edge padding before flipping
  *   maxHeight / maxWidth  true | { padding } — cap to the available space
  *   arrow            { element, padding }
- *   placedCallback(placement), computedCallback({ x, y, placement }),
- *   driftCallback(report)  — only when the panel landed off target
+ *   onPlaced(placement), onComputed({ x, y, placement }),
+ *   onDrift(report)  — strategy 'fixed' only, when the panel landed off target
+ *   Each callback runs isolated: a throw is logged and the others still run.
+ *
+ * Also: pureCss.position.findOverlayContainer(trigger) — where a portaled panel
+ * mounts (the open modal <dialog> / popover around the trigger, else <body>).
  */
 (function () {
   'use strict';
@@ -84,10 +90,14 @@
     return isWebKitValue;
   }
 
-  // The properties in `cs` that reliably establish a fixed-positioning containing
-  // block, as "name: value" strings. Mirrors Floating UI's isContainingBlock
-  // (incl. translate / scale / rotate and the WebKit filter exception) minus
-  // contain / container-type, which browsers don't reliably honour for fixed.
+  // contain values that make a fixed containing block (layout or paint containment).
+  var CONTAINING_CONTAIN = /\b(paint|layout|strict|content)\b/;
+
+  // The properties in `cs` that establish a fixed-positioning containing block, as
+  // "name: value" strings. Mirrors Floating UI's isContainingBlock (incl. translate /
+  // scale / rotate and the WebKit filter exception) except container-type, which no
+  // engine honours. contain: paint | layout | strict | content and
+  // content-visibility: auto DO trap fixed descendants (measured in all three engines).
   function fixedContainingBlockProps(cs) {
     var props = [];
     ['transform', 'translate', 'scale', 'rotate', 'perspective'].forEach(function (name) {
@@ -100,27 +110,51 @@
     if (cs.willChange && /transform|translate|scale|rotate|perspective|filter/.test(cs.willChange)) {
       props.push('will-change: ' + cs.willChange);
     }
+    if (cs.contain && CONTAINING_CONTAIN.test(cs.contain)) props.push('contain: ' + cs.contain);
+    if (cs.contentVisibility === 'auto') props.push('content-visibility: auto');
     return props;
   }
 
   // The element position:fixed descendants of `el` are anchored to, or window.
   // Starts at the PARENT: an element is never its own containing block.
+  // Walks the FLAT tree and stops at a top-layer element.
   function getFixedPositionOffsetParent(el) {
-    var node = composedParent(el);
+    var node = flatParent(el);
     while (node) {
       if (node === document.body || node === document.documentElement) break;
       if (fixedContainingBlockProps(getComputedStyle(node)).length > 0) return node;
-      node = composedParent(node);
+      // A top-layer element (modal <dialog>, open popover) is laid out against the
+      // viewport: its ancestors' transforms don't reach anything inside it.
+      if (isTopLayer(node)) break;
+      node = flatParent(node);
     }
     return window;
   }
 
-  // The first ancestor whose viewport rect matches the observed drift, or null.
+  // The parent in the FLAT tree, where layout happens: a slotted node's slot first,
+  // then the parent / the shadow host.
+  function flatParent(node) {
+    return node.assignedSlot || composedParent(node);
+  }
+
+  function isTopLayer(el) {
+    try {
+      return el.matches(':modal') || el.matches(':popover-open');
+    } catch (e) {
+      return false; // an engine without these selectors has no top layer for them
+    }
+  }
+
+  // The first ancestor whose padding-box origin matches the observed drift, or null.
   function findContainingBlockCulprit(el, driftX, driftY) {
-    for (var node = el; node; node = composedParent(node)) {
+    for (var node = el; node; node = flatParent(node)) {
       if (node === document.body || node === document.documentElement) break;
+      // The panel is offset by the containing block's PADDING box origin (inside its border).
       var rect = node.getBoundingClientRect();
-      if (Math.abs(rect.x - driftX) < 2 && Math.abs(rect.y - driftY) < 2) return node;
+      var style = getComputedStyle(node);
+      var x = rect.x + (parseFloat(style.borderLeftWidth) || 0);
+      var y = rect.y + (parseFloat(style.borderTopWidth) || 0);
+      if (Math.abs(x - driftX) < 2 && Math.abs(y - driftY) < 2) return node;
     }
     return null;
   }
@@ -128,8 +162,7 @@
   // The containing-block-establishing CSS set on `el`, for a "likely culprit: has …" hint.
   function describeContainingBlockProps(el) {
     var cs = getComputedStyle(el);
-    var props = fixedContainingBlockProps(cs);
-    if (cs.contain && /\b(paint|layout|strict|content)\b/.test(cs.contain)) props.push('contain: ' + cs.contain);
+    var props = fixedContainingBlockProps(cs); // includes contain
     var ct = cs.containerType;
     if (ct && ct !== 'normal') props.push('container-type: ' + ct);
     return props.join('; ');
@@ -161,7 +194,11 @@
     var driftX = rect.x - (originX + opts.expectedX);
     var driftY = rect.y - (originY + opts.expectedY);
     if (Math.abs(driftX) < tolerance && Math.abs(driftY) < tolerance) return null;
-    var culprit = findContainingBlockCulprit(opts.reference, driftX, driftY);
+    // The containing block that moved the panel is an ancestor of the PANEL (portaled
+    // or not); the reference's ancestors are the fallback.
+    var panelParent = flatParent(opts.panel);
+    var culprit = (panelParent ? findContainingBlockCulprit(panelParent, driftX, driftY) : null) ||
+      findContainingBlockCulprit(opts.reference, driftX, driftY);
     return {
       driftX: driftX,
       driftY: driftY,
@@ -171,13 +208,56 @@
     };
   }
 
+  // --- overlay-container.ts ------------------------------------------------------
+
+  // Where a portaled panel mounts: the nearest open modal <dialog> / :popover-open
+  // element around `trigger` (a panel on <body> would render under the top layer and
+  // be inert), else document.body. Resolve it when the panel opens.
+  function findOverlayContainer(trigger) {
+    var doc = (trigger && trigger.ownerDocument) || document;
+    for (var node = trigger || null; node; node = composedParent(node)) {
+      if (node instanceof Element && isOpenTopLayer(node)) return node;
+    }
+    return doc.body;
+  }
+
+  function isOpenTopLayer(el) {
+    try {
+      if (el.localName === 'dialog' && el.matches(':modal')) return true;
+      if (el.matches(':popover-open')) return true;
+    } catch (e) {
+      // An engine without :modal / :popover-open has no top layer for them either.
+    }
+    return false;
+  }
+
   // --- anchor.ts -----------------------------------------------------------------
 
-  // Copy the nearest data-theme from `source` onto `target` (self or ancestor, across shadow roots).
+  // A throw in caller code is logged, never propagated (core's callSafely).
+  function callSafely(fn, message) {
+    try { fn(); } catch (e) { console.error('[pc:position] ' + message, e); }
+  }
+
+  // The theme attributes a portaled layer inherits: pure-css / KeenMate's, and Bootstrap's.
+  var THEME_ATTRIBUTES = ['data-theme', 'data-bs-theme'];
+
+  // Copy the nearest theme attributes from `source` onto `target` (self or ancestor,
+  // across shadow roots). Returns a restore: the panel is often reused across opens,
+  // so its own attributes come back when the anchor is destroyed.
   function inheritTheme(source, target) {
-    var themed = composedClosest(source, '[data-theme]');
-    var theme = themed && themed.getAttribute('data-theme');
-    if (theme != null) target.setAttribute('data-theme', theme);
+    var restores = [];
+    THEME_ATTRIBUTES.forEach(function (name) {
+      var themed = composedClosest(source, '[' + name + ']');
+      var theme = themed && themed.getAttribute(name);
+      if (theme == null) return;
+      var previous = target.getAttribute(name);
+      target.setAttribute(name, theme);
+      restores.push(function () {
+        if (previous === null) target.removeAttribute(name);
+        else target.setAttribute(name, previous);
+      });
+    });
+    return function () { restores.forEach(function (restore) { restore(); }); };
   }
 
   var OPPOSITE_SIDE = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' };
@@ -190,7 +270,9 @@
     el.style.top = data.y != null ? data.y + 'px' : '';
     el.style.right = '';
     el.style.bottom = '';
-    el.style[staticSide] = '-' + (el.offsetWidth / 2) + 'px';
+    // Half the arrow sticks out past the panel edge: its height on a top / bottom edge, its width on a side.
+    var size = staticSide === 'top' || staticSide === 'bottom' ? el.offsetHeight : el.offsetWidth;
+    el.style[staticSide] = '-' + (size / 2) + 'px';
   }
 
   // The middleware stack in the canonical order: offset → size → flip → shift
@@ -264,7 +346,7 @@
 
     var strategy = opts.strategy || 'fixed';
 
-    if (opts.inheritThemeFrom) inheritTheme(opts.inheritThemeFrom, floating);
+    var restoreTheme = opts.inheritThemeFrom ? inheritTheme(opts.inheritThemeFrom, floating) : undefined;
 
     floating.style.position = strategy;
     floating.style.left = '0';
@@ -289,7 +371,7 @@
     var isDestroyed = false;
     var run = function () {
       if (isDestroyed) return;
-      if (opts.beforeComputeCallback) opts.beforeComputeCallback();
+      if (opts.beforeComputeCallback) callSafely(opts.beforeComputeCallback, 'anchor beforeComputeCallback threw');
       var config = { placement: placement, strategy: strategy, middleware: middleware };
       if (effectivePlatform) config.platform = effectivePlatform;
       F.computePosition(reference, floating, config).then(function (res) {
@@ -303,13 +385,28 @@
           flipEnabled = false;
           middleware = buildMiddleware(F, opts, false);
         }
-        if (opts.placedCallback) opts.placedCallback(res.placement);
-        if (opts.computedCallback) opts.computedCallback({ x: res.x, y: res.y, placement: res.placement });
-        if (opts.driftCallback && reference instanceof Element) {
-          var offsetParent = useFixedCB ? getFixedPositionOffsetParent(floating) : window;
-          var report = detectFixedDrift({ panel: floating, reference: reference, expectedX: res.x, expectedY: res.y, offsetParent: offsetParent });
-          if (report) opts.driftCallback(report);
+        // Each callback is isolated: one that throws is logged and the others still run.
+        if (opts.onPlaced) callSafely(function () { opts.onPlaced(res.placement); }, 'anchor onPlaced threw');
+        if (opts.onComputed) callSafely(function () { opts.onComputed({ x: res.x, y: res.y, placement: res.placement }); }, 'anchor onComputed threw');
+        // Drift is a position:fixed diagnosis: an absolute panel is MEANT to sit in its offset parent.
+        if (opts.onDrift && reference instanceof Element && strategy === 'fixed') {
+          // Measure in the frame x / y were computed in: the effective platform's offset
+          // parent (Floating UI's own already accounts for a transformed ancestor; measuring
+          // against the viewport there reported a panel that sat on target).
+          var report = function (offsetParent) {
+            if (isDestroyed) return;
+            var frame = offsetParent instanceof Element ? offsetParent : window;
+            var drift = detectFixedDrift({ panel: floating, reference: reference, expectedX: res.x, expectedY: res.y, offsetParent: frame });
+            if (drift) callSafely(function () { opts.onDrift(drift); }, 'anchor onDrift threw');
+          };
+          var frameSource = effectivePlatform || F.platform;
+          var offsetParent = frameSource.getOffsetParent ? frameSource.getOffsetParent(floating) : window;
+          if (offsetParent && typeof offsetParent.then === 'function') offsetParent.then(report, function () { report(window); });
+          else report(offsetParent);
         }
+      }).catch(function (error) {
+        // computePosition itself rejected (a detached reference, a throwing platform hook).
+        console.error('[pc:position] anchor: computing the position failed', error);
       });
     };
 
@@ -320,9 +417,11 @@
     return {
       update: run,
       destroy: function () {
+        if (isDestroyed) return;
         isDestroyed = true;
         if (cleanup) cleanup();
         cleanup = undefined;
+        if (restoreTheme) restoreTheme();
       }
     };
   }
@@ -334,6 +433,7 @@
     findContainingBlockCulprit: findContainingBlockCulprit,
     describeContainingBlockProps: describeContainingBlockProps,
     detectFixedDrift: detectFixedDrift,
+    findOverlayContainer: findOverlayContainer,
     composedParent: composedParent,
     composedClosest: composedClosest
   };

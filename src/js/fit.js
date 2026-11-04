@@ -421,6 +421,12 @@
   function openMenuLayer(panel, trigger, onClose, fallbackPlace) {
     var pos = window.pureCss.position;
     var placed = null;
+    // Inside an open modal <dialog> / popover the panel must live there too (the top
+    // layer covers <body>); otherwise <body>. Resolved per open.
+    if (pos) {
+      var host = pos.findOverlayContainer(trigger);
+      if (panel.parentNode !== host) host.appendChild(panel);
+    }
     if (pos && pos.isAvailable()) {
       panel.style.right = '';
       placed = pos.anchor(panel, trigger, { placement: 'bottom-end', inheritThemeFrom: trigger });
