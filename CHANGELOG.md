@@ -9,6 +9,8 @@ Mirrors `@keenmate/base-css-variables` 2.0.0-rc08.
 
 ### Added
 
+- **`--base-touch-target-min` mirrored** (`$base-touch-target-min: 44px`) — the minimum tappable
+  size on touch / coarse-pointer devices (Apple HIG, WCAG 2.5.5), from base-css-variables 2.0.2.
 - **Overlay stack: `pureCss.overlay.open(el, opts)`.** Every overlay (modal, dialog, drawer, side
   panel, popover) opens as a layer and gets the same behaviour: ONE Esc listener closes only the
   topmost layer (a menu / popover that handles Esc itself calls `preventDefault()` and the stack

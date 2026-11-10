@@ -365,6 +365,12 @@ $base-loader-size: 1.25em !default;
 $base-breakpoint-mobile: 768px !default;
 $base-breakpoint-tablet: 1024px !default;
 
+// Touch target — the minimum width / height of a tappable control (option row,
+// close / Done button, icon-only button) on touch / coarse-pointer devices.
+// 44px = Apple HIG and WCAG 2.5.5 target size. Components use `min-height` /
+// `min-width: var(--base-touch-target-min, 44px)`. px, not a rem multiplier.
+$base-touch-target-min: 44px !default;
+
 // $command-palette-input-height moved to pure-admin-core (variables/
 // _components.scss) — a niche component dimension, not a foundation primitive.
 

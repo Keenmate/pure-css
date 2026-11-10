@@ -327,6 +327,9 @@
   --base-breakpoint-mobile: #{$mobile-breakpoint};
   --base-breakpoint-tablet: #{$tablet-breakpoint};
 
+  // === Touch target — min tappable size on touch / coarse pointer ===
+  --base-touch-target-min: #{$base-touch-target-min};
+
   // === Z-index scale — generic stacking tiers (WS7.12) ===
   // The shared contract the shell + overlays coordinate against. App-specific
   // panel tiers live in pure-admin-core, not here.
