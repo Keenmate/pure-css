@@ -327,6 +327,9 @@
   --base-breakpoint-mobile: #{$mobile-breakpoint};
   --base-breakpoint-tablet: #{$tablet-breakpoint};
 
+  // === Dropdown offset — field → panel gap, read by JS positioning ===
+  --base-dropdown-offset: #{$base-dropdown-offset};
+
   // === Touch target — min tappable size on touch / coarse pointer ===
   --base-touch-target-min: #{$base-touch-target-min};
 

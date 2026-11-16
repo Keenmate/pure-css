@@ -6451,6 +6451,8 @@ body.pc-layout--sticky .pc-layout__inner {
   --base-loader-size: 1.25em;
   --base-breakpoint-mobile: 768px;
   --base-breakpoint-tablet: 1024px;
+  --base-dropdown-offset: 4px;
+  --base-touch-target-min: 44px;
   --base-z-dropdown: 7500;
   --base-z-modal-backdrop: 6000;
   --base-z-modal: 7000;
