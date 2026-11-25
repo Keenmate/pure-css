@@ -15,7 +15,8 @@
  *
  * Ported from web-components-core 1.0.0-rc19 (unreleased) @ 65d3a22 (2026-11-04). Same option
  * names, same defaults, same middleware order. When you change behaviour here,
- * change it there too (and the other way round), and bump the line above.
+ * change it there too (and the other way round), and bump the line above together
+ * with the `positioning` baseline in scripts/core-sync.json (docs/CORE-SYNC.md).
  *
  * Needs Floating UI (window.FloatingUIDOM): load vendor/floating-ui.min.js first
  * (1.8.0, the version core pins). Without it anchor() places nothing and returns

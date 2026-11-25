@@ -160,6 +160,12 @@ Mirrors `@keenmate/base-css-variables` 2.0.2.
 
 ### Internal
 
+- **What pure-css ports from web-components-core is tracked: `scripts/core-sync.json` +
+  `npm run check:core-sync`** (the same script as svelte-treeview's). Each port — positioning,
+  scroll lock, overlay coordination, keyboard inset, device / breakpoint — lists its core sources
+  and the core commit it was last reviewed against; the check lists the core commits since.
+  Routine and status in `docs/CORE-SYNC.md`. `npm run check` runs it as rule R10: a port core
+  changed since its review blocks publishing.
 - **Dev server serves `/dist/*` straight from disk** (`vite.config.ts`, no-store). Vite's CSS cache
   and a watcher that missed sass rewriting `dist/` meant a running server kept the OLD bundle after
   `npm run build`, and the e2e suite passed against it.

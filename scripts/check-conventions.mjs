@@ -11,7 +11,7 @@
 // changed since that tag — legacy names elsewhere are reported with --all but
 // never block a release. Repo rules (dist / catalog freshness, --base-* contract
 // sync, entry-point wiring, CHANGELOG state, new duplicate rules in the compiled
-// bundle) always run.
+// bundle, the web-components-core ports in scripts/core-sync.json) always run.
 //
 // Usage:
 //   node scripts/check-conventions.mjs [--base <ref>] [--all] [--quiet]
@@ -345,6 +345,16 @@ const entries = readdirSync(join(ROOT, 'src/scss')).filter((f) => f.endsWith('.s
   }
 }
 
+// R10 — web-components-core ports reviewed against core HEAD (check-core-sync, scripts/core-sync.json)
+{
+  const p = spawnSync(process.execPath, [join(ROOT, 'scripts/check-core-sync.mjs')], { cwd: ROOT, encoding: 'utf8' });
+  const outp = (p.stdout + p.stderr).trim();
+  const flagged = outp.split('\n').filter((l) => /^CHECK /.test(l)).map((l) => l.replace(/^CHECK /, '').replace(/ — .*$/, ''));
+  if (p.status === 2) add('warn', 'R10', 'scripts/core-sync.json', 0, 'web-components-core not found — the ports were NOT checked');
+  else if (p.status !== 0) add('error', 'R10', 'scripts/core-sync.json', 0, `core changed since the port was reviewed: ${flagged.join('; ')} — run \`npm run check:core-sync\`, port or review, bump the baseline (docs/CORE-SYNC.md)`);
+  else ok.push(`R10 ${outp.split('\n')[0]} — every port reviewed`);
+}
+
 // R6 — catalog (components.json / COMPONENTS.md) regenerated
 {
   const r = spawnSync(process.execPath, [join(ROOT, 'scripts/build-catalog.mjs'), '--check'], { cwd: ROOT, encoding: 'utf8' });
@@ -402,7 +412,7 @@ const RULES = {
   S5: '!important', J1: 'data attributes', J2: 'runtime classes', J3: 'event names', J4: 'globals', J5: 'logging',
   X1: 'stale references', R1: 'dist freshness', R2: 'entry-point wiring', R3: 'orphans / undocumented',
   R4: '--base-* name parity', R5: '--base-* value parity', R6: 'catalog freshness', R7: 'CHANGELOG / version',
-  R8: 'e2e coverage', R9: 'duplicate declarations',
+  R8: 'e2e coverage', R9: 'duplicate declarations', R10: 'web-components-core ports',
 };
 const print = (title, list) => {
   if (!list.length) return;

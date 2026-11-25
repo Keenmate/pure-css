@@ -46,7 +46,8 @@
     "test:e2e:install": "playwright install chromium",
     "prepublishOnly": "npm run build && npm run catalog",
     "catalog": "node scripts/build-catalog.mjs",
-    "check": "node scripts/check-conventions.mjs"
+    "check": "node scripts/check-conventions.mjs",
+    "check:core-sync": "node scripts/check-core-sync.mjs"
   },
   "keywords": [
     "css",

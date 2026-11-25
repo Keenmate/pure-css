@@ -53,12 +53,19 @@ What it covers (don't re-do these by hand, interpret them):
 | R7 | CHANGELOG WIP section vs `package.json` version vs last tag; previous section marked `[PUBLISHED]` |
 | R8 | JS behaviour changed without an e2e spec change |
 | R9 | new duplicate declarations in the compiled bundle (same selector + context + property in separate rules) |
+| **R10** | **web-components-core ports** reviewed against core HEAD (`check-core-sync.mjs`, `scripts/core-sync.json`) |
 
 If R4/R5 report "not found", the sibling `../base-css-variables` checkout is missing.
 Say so: the contract sync was **not** verified, and you can't call the release clean.
 Also run `git -C ../base-css-variables log -1 --format='%h %s'` and compare its
 `package.json` version to the version pure-css says it mirrors (CLAUDE.md /
 CHANGELOG). If the sibling is on a newer contract than pure-css claims, flag it.
+
+R10 runs `check-core-sync.mjs` (the web-components-core ports, `scripts/core-sync.json`,
+`docs/CORE-SYNC.md`): a group whose core sources changed since its `baseline` is an error.
+Report which groups and run `npm run check:core-sync` for the commit list. Fix = port or
+review, then bump the baseline — never bump without looking. If R10 warns "not found", the
+sibling `../web-components-core` is missing: the ports were **not** verified — say so.
 
 ## 3. Judgment review — read the diff, hunk by hunk
 

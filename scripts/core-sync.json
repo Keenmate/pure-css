@@ -1,0 +1,57 @@
+{
+	"$comment": "What pure-css takes from @keenmate/web-components-core. Checked by `npm run check:core-sync` (scripts/check-core-sync.mjs, the same script as svelte-treeview's); the why + how is docs/CORE-SYNC.md. `baseline` = the core commit the local port was last synced / reviewed against. pure-css ships plain-JS source with no build step, so nothing is a byte-for-byte copy: every group is a `mirror` (hand-ported behaviour), flagged when the listed core sources changed since `baseline`. After a port or review, bump `baseline` to the core commit you compared against.",
+	"coreRepo": "../web-components-core",
+	"groups": [
+		{
+			"name": "positioning",
+			"description": "pureCss.position (src/js/position.js): anchor(), containing-block detection / drift, findOverlayContainer, composed-tree helpers. Same option names, defaults, middleware order and Floating UI version as core.",
+			"mode": "mirror",
+			"note": "Ported at 65d3a22 (1.0.0-rc19, unreleased then). The header of position.js names the same commit — bump both together. dropdown-offset.ts and inherit-theme.ts were split out of anchor.ts after the port. Also compare core's @floating-ui/dom version with src/js/vendor/floating-ui.min.js.",
+			"baseline": "65d3a22",
+			"files": [
+				["src/positioning/anchor.ts", "src/js/position.js"],
+				["src/positioning/types.ts", "src/js/position.js"],
+				["src/positioning/containing-block.ts", "src/js/position.js"],
+				["src/positioning/overlay-container.ts", "src/js/position.js"],
+				["src/positioning/dropdown-offset.ts", "src/js/position.js"],
+				["src/positioning/inherit-theme.ts", "src/js/position.js"],
+				["src/dom/composed-tree.ts", "src/js/position.js"]
+			]
+		},
+		{
+			"name": "scroll lock",
+			"description": "pureCss.overlay.lockBodyScroll (src/js/pure-css.js): ONE lock with the web components, shared state on globalThis[Symbol.for('km-scroll-lock')], same pinned properties.",
+			"mode": "mirror",
+			"note": "Ported at 65d3a22 (padding-right, saved.body). A change to the pinned properties or the state shape must land on both sides.",
+			"baseline": "65d3a22",
+			"files": [["src/overlay/scroll-lock.ts", "src/js/pure-css.js"]]
+		},
+		{
+			"name": "overlay coordination",
+			"description": "pureCss.overlay (src/js/pure-css.js) speaks core's km-overlay-activate: announces every layer in the default group, closes its 'menu' layers on others' activations, honours detail.ancestors, matches ALL_GROUPS.",
+			"mode": "mirror",
+			"note": "Reviewed at 65d3a22 (ancestors). NOT joined: core's open-overlays registry / overlay tree (entry shape not a documented contract yet), click-end outside decision, claimBackEntry.",
+			"baseline": "65d3a22",
+			"files": [
+				["src/overlay/active-overlay.ts", "src/js/pure-css.js"],
+				["src/overlay/back-entry.ts", "src/js/pure-css.js"]
+			]
+		},
+		{
+			"name": "keyboard inset",
+			"description": "pureCss.overlay.observeKeyboardInset (src/js/pure-css.js): pins a fullscreen panel above the soft keyboard via visualViewport.",
+			"mode": "mirror",
+			"note": "baseline = the core commit before 9f483df (pinch-zoom skip, inline-style restore, the panel's own window), which pure-css doesn't have.",
+			"baseline": "e831fb2",
+			"files": [["src/overlay/keyboard-inset.ts", "src/js/pure-css.js"]]
+		},
+		{
+			"name": "device + breakpoint",
+			"description": "pureCss.device.class ↔ core classifyDevice(); pureCss.viewport.breakpoint ↔ core env.breakpoint (768 / 1024 from --base-breakpoint-*).",
+			"mode": "mirror",
+			"note": "Deliberately NOT mirrored: configureBreakpoints() / km-breakpoints-change (viewport.breakpoint must match the compiled @media lines). baseline = before 9d504bc (V-05: a soft keyboard can't flip a tablet to mobile — core uses the screen's short side), which pure-css doesn't have.",
+			"baseline": "4303233",
+			"files": [["src/environment/environment.ts", "src/js/pure-css.js"]]
+		}
+	]
+}

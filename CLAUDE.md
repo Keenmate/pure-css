@@ -203,6 +203,12 @@ same job the logic is the same, so a bug found in one is fixed in both:
   `overlay.observeKeyboardInset` ↔ core's.
 - Core's CHANGELOG flags changes to `anchor.ts` / `containing-block.ts` with
   "pure-css port affected": carry those into `position.js`.
+- **What's ported is tracked**: `scripts/core-sync.json` lists every port (core sources →
+  local file, the core commit it was last reviewed against); `npm run check:core-sync` flags
+  the groups core changed since (same script as svelte-treeview), and `npm run check` fails on
+  them (rule R10) — so a core release blocks publishing until it's reviewed. After porting / reviewing,
+  bump the group's `baseline`. Routine and current status: `docs/CORE-SYNC.md`. A new port goes
+  into the manifest in the same commit.
 
 The runtime is load-order-safe (`window.pureCss = window.pureCss || {}`) and
 stands alone when pure-admin is absent; `pure-admin.js` adopts the same buses by
