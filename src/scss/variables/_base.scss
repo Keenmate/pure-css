@@ -365,6 +365,13 @@ $base-loader-size: 1.25em !default;
 $base-breakpoint-mobile: 768px !default;
 $base-breakpoint-tablet: 1024px !default;
 
+// Container sizes — the lines for a component's OWN width (not the window's):
+// below -narrow = narrow, below -medium = medium, else wide. web-components-core's
+// responsive rules read them AT the element, so a section can override them for
+// the components inside it. pure-css's own rules don't key on them. px.
+$base-container-narrow: 480px !default;
+$base-container-medium: 768px !default;
+
 // Dropdown offset — the gap between a field and the panel it opens (dropdown,
 // calendar popover, anchored popover). Read by JS (getComputedStyle →
 // parseFloat) and passed to web-components-core's positioning as `offset`.

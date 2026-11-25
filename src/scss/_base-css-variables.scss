@@ -327,6 +327,10 @@
   --base-breakpoint-mobile: #{$mobile-breakpoint};
   --base-breakpoint-tablet: #{$tablet-breakpoint};
 
+  // === Container sizes — a component's own-width lines (web components) ===
+  --base-container-narrow: #{$base-container-narrow};
+  --base-container-medium: #{$base-container-medium};
+
   // === Dropdown offset — field → panel gap, read by JS positioning ===
   --base-dropdown-offset: #{$base-dropdown-offset};
 

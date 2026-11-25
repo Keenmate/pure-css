@@ -11,9 +11,12 @@
  *   describeContainingBlockProps,
  *   detectFixedDrift
  *   findOverlayContainer           ← src/positioning/overlay-container.ts
- *   composedParent / -Closest      ← src/dom/composed-tree.ts
+ *   readDropdownOffset             ← src/positioning/dropdown-offset.ts
+ *   inheritTheme                   ← src/positioning/inherit-theme.ts
+ *   deepParent / deepClosest /     ← src/dom/composed-tree.ts
+ *   isDeepInside
  *
- * Ported from web-components-core 1.0.0-rc19 (unreleased) @ 65d3a22 (2026-11-04). Same option
+ * Ported from web-components-core 1.0.0-rc26 (+ unreleased) @ dc5a18f (2026-11-26). Same option
  * names, same defaults, same middleware order. When you change behaviour here,
  * change it there too (and the other way round), and bump the line above together
  * with the `positioning` baseline in scripts/core-sync.json (docs/CORE-SYNC.md).
@@ -29,26 +32,39 @@
  * Options (AnchorOptions, see anchor.ts / types.ts for the long form):
  *   placement        'bottom-start' (default) | any Floating UI placement
  *   strategy         'fixed' (default) | 'absolute'
- *   offset           4 (default) | { mainAxis, crossAxis, alignmentAxis }
+ *   offset           the page's --base-dropdown-offset, read on the reference (else the
+ *                    floating element) when the anchor is created; 4 when unset (default) |
+ *                    a number | { mainAxis, crossAxis, alignmentAxis }
  *   shouldFlip       true (default)
  *   shift            8 (default) | false — viewport padding to stay in view
  *   matchWidth       false (default) | 'min' | 'exact' | 'max' — against the reference width
- *   lockPlacement    false (default) | true (flip back to the initial placement) |
+ *   lockPlacement    false (default) | 'initial' (flip back to the initial placement) |
  *                    'freeze' (flip once on open, then pin)
  *   shouldAutoUpdate true (default) — follow scroll / resize (Floating UI autoUpdate)
  *   autoUpdateOptions  forwarded to autoUpdate
  *   beforeComputeCallback()  runs before every computation
- *   inheritThemeFrom element — copy its nearest [data-theme] / [data-bs-theme] onto the
- *                    floating element (the panel's own values come back on destroy)
+ *   inheritThemeFrom element — copy its nearest [data-theme] / [data-bs-theme] /
+ *                    [data-context-theme] / [data-motion] onto the floating element (the
+ *                    panel's own values come back on destroy); data-theme / data-bs-theme
+ *                    only up to the nearest host carrying data-context-theme
  *   platform         custom Floating UI platform (escape hatch)
  *   shouldUseFixedContainingBlock  resolve the fixed containing block from the
  *                    FLOATING element, ignoring container-type
  *   flipPadding      extra edge padding before flipping
- *   maxHeight / maxWidth  true | { padding } — cap to the available space
+ *   fallbackPlacements  the placements flip tries, in order (default: the opposite side)
+ *   maxHeight / maxWidth  true | { padding, cap } — cap to the available space; `cap` (any
+ *                    CSS length) keeps an author limit: min(cap, available)
+ *   referenceWidthVar  '--name' | { name, element } — publish the reference width (px) as a
+ *                    custom property before every computation (left in place on destroy)
+ *   shouldRestorePlacement  destroy() also puts back the panel's own position / left / top
  *   arrow            { element, padding }
- *   onPlaced(placement), onComputed({ x, y, placement }),
- *   onDrift(report)  — strategy 'fixed' only, when the panel landed off target
+ *   placedCallback(placement), computedCallback({ x, y, placement }),
+ *   driftCallback(report)  — strategy 'fixed' only, when the panel landed off target
+ *   (onPlaced / onComputed / onDrift: the pre-rc26 names, still accepted)
  *   Each callback runs isolated: a throw is logged and the others still run.
+ *
+ * destroy() puts back the inline sizes the anchor wrote (width / min-width / max-width /
+ * max-height from matchWidth, maxWidth, maxHeight) and the copied theme.
  *
  * Also: pureCss.position.findOverlayContainer(trigger) — where a portaled panel
  * mounts (the open modal <dialog> / popover around the trigger, else <body>).
@@ -64,18 +80,26 @@
   // --- composed-tree.ts --------------------------------------------------------
 
   // The parent element, crossing a shadow root to its host.
-  function composedParent(node) {
+  function deepParent(node) {
     if (node.parentElement) return node.parentElement;
     var root = node.getRootNode && node.getRootNode();
     return typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot ? root.host : null;
   }
 
   // Like Element.closest, but keeps going past shadow roots into the host's tree.
-  function composedClosest(el, selector) {
-    for (var node = el; node; node = composedParent(node)) {
+  function deepClosest(el, selector) {
+    for (var node = el; node; node = deepParent(node)) {
       if (node.matches(selector)) return node;
     }
     return null;
+  }
+
+  // Whether `el` is `container` itself or inside it in the composed tree (across shadow roots).
+  function isDeepInside(el, container) {
+    for (var node = el; node; node = deepParent(node)) {
+      if (node === container) return true;
+    }
+    return false;
   }
 
   // --- containing-block.ts -----------------------------------------------------
@@ -135,7 +159,7 @@
   // The parent in the FLAT tree, where layout happens: a slotted node's slot first,
   // then the parent / the shadow host.
   function flatParent(node) {
-    return node.assignedSlot || composedParent(node);
+    return node.assignedSlot || deepParent(node);
   }
 
   function isTopLayer(el) {
@@ -216,7 +240,7 @@
   // be inert), else document.body. Resolve it when the panel opens.
   function findOverlayContainer(trigger) {
     var doc = (trigger && trigger.ownerDocument) || document;
-    for (var node = trigger || null; node; node = composedParent(node)) {
+    for (var node = trigger || null; node; node = deepParent(node)) {
       if (node instanceof Element && isOpenTopLayer(node)) return node;
     }
     return doc.body;
@@ -232,23 +256,41 @@
     return false;
   }
 
-  // --- anchor.ts -----------------------------------------------------------------
+  // --- dropdown-offset.ts ------------------------------------------------------
 
-  // A throw in caller code is logged, never propagated (core's callSafely).
-  function callSafely(fn, message) {
-    try { fn(); } catch (e) { console.error('[pc:position] ' + message, e); }
+  // The page's field → panel gap: --base-dropdown-offset, read where the panel opens
+  // (the reference, else the panel), so a page can set it per section. Plain px; 4 when
+  // unset or unreadable.
+  var DEFAULT_DROPDOWN_OFFSET = 4;
+
+  function readDropdownOffset(el) {
+    if (!el || typeof getComputedStyle !== 'function') return DEFAULT_DROPDOWN_OFFSET;
+    var value = parseFloat(getComputedStyle(el).getPropertyValue('--base-dropdown-offset'));
+    return isFinite(value) ? value : DEFAULT_DROPDOWN_OFFSET;
   }
 
-  // The theme attributes a portaled layer inherits: pure-css / KeenMate's, and Bootstrap's.
-  var THEME_ATTRIBUTES = ['data-theme', 'data-bs-theme'];
+  // --- inherit-theme.ts ----------------------------------------------------------
+
+  // The attributes a portaled layer inherits from the nearest carrier of each: the page's
+  // theme (data-theme, Bootstrap's data-bs-theme) and what core mirrors onto a component
+  // host — the effective scheme data-context-theme and the motion level data-motion.
+  var THEME_ATTRIBUTES = ['data-theme', 'data-bs-theme', 'data-context-theme', 'data-motion'];
+
+  // The per-instance switches: read only up to the component host once core has resolved it.
+  var INSTANCE_THEME_ATTRIBUTES = { 'data-theme': true, 'data-bs-theme': true };
 
   // Copy the nearest theme attributes from `source` onto `target` (self or ancestor,
   // across shadow roots). Returns a restore: the panel is often reused across opens,
   // so its own attributes come back when the anchor is destroyed.
+  // Above the nearest host carrying data-context-theme, data-theme / data-bs-theme are NOT
+  // copied: core already folded the section's theme into that host's context, and the
+  // panel's per-instance rules would win over it (a dark panel next to a light component).
   function inheritTheme(source, target) {
     var restores = [];
+    var contextHost = deepClosest(source, '[data-context-theme]');
     THEME_ATTRIBUTES.forEach(function (name) {
-      var themed = composedClosest(source, '[' + name + ']');
+      var themed = deepClosest(source, '[' + name + ']');
+      if (themed && contextHost && INSTANCE_THEME_ATTRIBUTES[name] && !isDeepInside(themed, contextHost)) themed = null;
       var theme = themed && themed.getAttribute(name);
       if (theme == null) return;
       var previous = target.getAttribute(name);
@@ -259,6 +301,13 @@
       });
     });
     return function () { restores.forEach(function (restore) { restore(); }); };
+  }
+
+  // --- anchor.ts -----------------------------------------------------------------
+
+  // A throw in caller code is logged, never propagated (core's runSafely).
+  function runSafely(fn, message) {
+    try { fn(); } catch (e) { console.error('[pc:position] ' + message, e); }
   }
 
   var OPPOSITE_SIDE = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' };
@@ -276,28 +325,50 @@
     el.style[staticSide] = '-' + (size / 2) + 'px';
   }
 
+  // Writes the size properties (width / minWidth / maxWidth / maxHeight) and remembers each
+  // one's inline value from before the first write, so destroy() puts back exactly what the
+  // anchor changed (a reused panel must not keep a stale max-height or width).
+  function createSizeWriter(floating) {
+    var original = {};
+    return {
+      set: function (prop, value) {
+        if (!Object.prototype.hasOwnProperty.call(original, prop)) original[prop] = floating.style[prop];
+        floating.style[prop] = value;
+      },
+      restore: function () {
+        Object.keys(original).forEach(function (prop) { floating.style[prop] = original[prop]; });
+        original = {};
+      }
+    };
+  }
+
+  // The available space in px, or min(<author cap>, <available>) when the option carries a cap.
+  function capped(opt, available) {
+    var px = Math.max(0, available) + 'px';
+    var cap = typeof opt === 'object' && typeof opt.cap === 'string' ? opt.cap.trim() : '';
+    return cap ? 'min(' + cap + ', ' + px + ')' : px;
+  }
+
   // The middleware stack in the canonical order: offset → size → flip → shift
   // (→ maxHeight / maxWidth size → arrow). `flipEnabled` drops flip after freezing.
-  function buildMiddleware(F, opts, flipEnabled) {
-    var middleware = [F.offset(opts.offset != null ? opts.offset : 4)];
+  function buildMiddleware(F, opts, flipEnabled, sizes, defaultOffset) {
+    var middleware = [F.offset(opts.offset != null ? opts.offset : defaultOffset)];
 
     if (opts.matchWidth) {
       var mode = opts.matchWidth;
       middleware.push(F.size({
         apply: function (state) {
-          var width = state.rects.reference.width + 'px';
           // 'exact' pins the width; 'min' floors it; 'max' caps it.
-          if (mode === 'exact') state.elements.floating.style.width = width;
-          else if (mode === 'max') state.elements.floating.style.maxWidth = width;
-          else state.elements.floating.style.minWidth = width;
+          sizes.set(mode === 'exact' ? 'width' : mode === 'max' ? 'maxWidth' : 'minWidth', state.rects.reference.width + 'px');
         }
       }));
     }
 
     if (flipEnabled) {
       var flipOpts = {};
-      if (opts.lockPlacement === true) flipOpts.fallbackStrategy = 'initialPlacement';
+      if (opts.lockPlacement === 'initial') flipOpts.fallbackStrategy = 'initialPlacement';
       if (opts.flipPadding != null) flipOpts.padding = opts.flipPadding;
+      if (opts.fallbackPlacements) flipOpts.fallbackPlacements = opts.fallbackPlacements;
       middleware.push(F.flip(flipOpts));
     }
 
@@ -309,7 +380,7 @@
       middleware.push(F.size({
         padding: typeof opts.maxHeight === 'object' ? opts.maxHeight.padding : undefined,
         apply: function (state) {
-          state.elements.floating.style.maxHeight = Math.max(0, state.availableHeight) + 'px';
+          sizes.set('maxHeight', capped(opts.maxHeight, state.availableHeight));
         }
       }));
     }
@@ -319,7 +390,7 @@
       middleware.push(F.size({
         padding: typeof opts.maxWidth === 'object' ? opts.maxWidth.padding : undefined,
         apply: function (state) {
-          state.elements.floating.style.maxWidth = Math.max(0, state.availableWidth) + 'px';
+          sizes.set('maxWidth', capped(opts.maxWidth, state.availableWidth));
         }
       }));
     }
@@ -349,14 +420,31 @@
 
     var restoreTheme = opts.inheritThemeFrom ? inheritTheme(opts.inheritThemeFrom, floating) : undefined;
 
+    var ownPlacement = opts.shouldRestorePlacement
+      ? { position: floating.style.position, left: floating.style.left, top: floating.style.top }
+      : undefined;
     floating.style.position = strategy;
     floating.style.left = '0';
     floating.style.top = '0';
 
+    var widthVar = typeof opts.referenceWidthVar === 'string'
+      ? { name: opts.referenceWidthVar, element: floating }
+      : opts.referenceWidthVar;
+    // The reference as an element (a virtual one's contextElement), when there is one.
+    var referenceElement = reference instanceof Element ? reference : reference && reference.contextElement;
+
+    // The callbacks by core's rc26 names; the pre-rc26 on* names still work.
+    var placedCallback = opts.placedCallback || opts.onPlaced;
+    var computedCallback = opts.computedCallback || opts.onComputed;
+    var driftCallback = opts.driftCallback || opts.onDrift;
+
     // Mutable so lockPlacement: 'freeze' can pin the first resolved placement.
     var placement = opts.placement || 'bottom-start';
     var flipEnabled = opts.shouldFlip != null ? opts.shouldFlip : true;
-    var middleware = buildMiddleware(F, opts, flipEnabled);
+    var sizes = createSizeWriter(floating);
+    // No offset given: the page's field → panel gap (--base-dropdown-offset), read once where it opens.
+    var defaultOffset = opts.offset == null ? readDropdownOffset(referenceElement || floating) : 0;
+    var middleware = buildMiddleware(F, opts, flipEnabled, sizes, defaultOffset);
     var freeze = opts.lockPlacement === 'freeze';
     var frozen = false;
 
@@ -372,7 +460,10 @@
     var isDestroyed = false;
     var run = function () {
       if (isDestroyed) return;
-      if (opts.beforeComputeCallback) callSafely(opts.beforeComputeCallback, 'anchor beforeComputeCallback threw');
+      if (widthVar && referenceElement) {
+        widthVar.element.style.setProperty(widthVar.name, referenceElement.getBoundingClientRect().width + 'px');
+      }
+      if (opts.beforeComputeCallback) runSafely(opts.beforeComputeCallback, 'anchor beforeComputeCallback threw');
       var config = { placement: placement, strategy: strategy, middleware: middleware };
       if (effectivePlatform) config.platform = effectivePlatform;
       F.computePosition(reference, floating, config).then(function (res) {
@@ -384,13 +475,13 @@
           frozen = true;
           placement = res.placement;
           flipEnabled = false;
-          middleware = buildMiddleware(F, opts, false);
+          middleware = buildMiddleware(F, opts, false, sizes, defaultOffset);
         }
         // Each callback is isolated: one that throws is logged and the others still run.
-        if (opts.onPlaced) callSafely(function () { opts.onPlaced(res.placement); }, 'anchor onPlaced threw');
-        if (opts.onComputed) callSafely(function () { opts.onComputed({ x: res.x, y: res.y, placement: res.placement }); }, 'anchor onComputed threw');
+        if (placedCallback) runSafely(function () { placedCallback(res.placement); }, 'anchor placedCallback threw');
+        if (computedCallback) runSafely(function () { computedCallback({ x: res.x, y: res.y, placement: res.placement }); }, 'anchor computedCallback threw');
         // Drift is a position:fixed diagnosis: an absolute panel is MEANT to sit in its offset parent.
-        if (opts.onDrift && reference instanceof Element && strategy === 'fixed') {
+        if (driftCallback && reference instanceof Element && strategy === 'fixed') {
           // Measure in the frame x / y were computed in: the effective platform's offset
           // parent (Floating UI's own already accounts for a transformed ancestor; measuring
           // against the viewport there reported a panel that sat on target).
@@ -398,7 +489,7 @@
             if (isDestroyed) return;
             var frame = offsetParent instanceof Element ? offsetParent : window;
             var drift = detectFixedDrift({ panel: floating, reference: reference, expectedX: res.x, expectedY: res.y, offsetParent: frame });
-            if (drift) callSafely(function () { opts.onDrift(drift); }, 'anchor onDrift threw');
+            if (drift) runSafely(function () { driftCallback(drift); }, 'anchor driftCallback threw');
           };
           var frameSource = effectivePlatform || F.platform;
           var offsetParent = frameSource.getOffsetParent ? frameSource.getOffsetParent(floating) : window;
@@ -423,6 +514,8 @@
         if (cleanup) cleanup();
         cleanup = undefined;
         if (restoreTheme) restoreTheme();
+        sizes.restore();
+        if (ownPlacement) Object.assign(floating.style, ownPlacement);
       }
     };
   }
@@ -435,7 +528,12 @@
     describeContainingBlockProps: describeContainingBlockProps,
     detectFixedDrift: detectFixedDrift,
     findOverlayContainer: findOverlayContainer,
-    composedParent: composedParent,
-    composedClosest: composedClosest
+    readDropdownOffset: readDropdownOffset,
+    deepParent: deepParent,
+    deepClosest: deepClosest,
+    isDeepInside: isDeepInside,
+    // the pre-rc26 names
+    composedParent: deepParent,
+    composedClosest: deepClosest
   };
 })();

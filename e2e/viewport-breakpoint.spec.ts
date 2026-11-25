@@ -61,3 +61,23 @@ test('the sidebar drawer closes on a mobile crossing, not on resizes inside mobi
     await resize(page, 900); // crossed into tablet
     expect(await drawer()).toBe(false);
 });
+
+// pureCss.device.class: a touch-primary device's short side is min(viewport width,
+// the SCREEN's short side), so a soft keyboard shrinking the viewport height can't
+// turn a landscape tablet into a phone (core classifyDevice, review V-05).
+test('device.class: a soft keyboard (short viewport) keeps a landscape tablet a tablet', async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({
+        viewport: { width: 1024, height: 360 },          // keyboard open: viewport height < 600
+        screen: { width: 1024, height: 768 },
+        hasTouch: true, isMobile: true, baseURL
+    });
+    const page = await ctx.newPage();
+    await page.goto('/demo/index.html');
+    await page.addScriptTag({ url: '/src/js/pure-css.js' });
+    const r = await page.evaluate(() => ({
+        touch: (window as any).pureCss.device.isTouchPrimary,
+        cls: (window as any).pureCss.device.class
+    }));
+    await ctx.close();
+    expect(r).toEqual({ touch: true, cls: 'tablet' });
+});

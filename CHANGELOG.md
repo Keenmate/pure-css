@@ -5,10 +5,13 @@ All notable changes to `@keenmate/pure-css` are documented here. Format based on
 
 ## [2.0.0-rc05] — 2026-10-26
 
-Mirrors `@keenmate/base-css-variables` 2.0.2.
+Mirrors `@keenmate/base-css-variables` 2.1.0.
 
 ### Added
 
+- **`--base-container-narrow` / `--base-container-medium` mirrored** (`480px` / `768px`) — the
+  lines for a component's own width (below narrow = narrow, below medium = medium, else wide) that
+  web-components-core's responsive rules read at the element; from base-css-variables 2.1.0.
 - **`--base-dropdown-offset` mirrored** (`$base-dropdown-offset: 4px`) — the field → panel gap
   for dropdowns and anchored popovers, from base-css-variables 2.0.1.
 - **`--base-touch-target-min` mirrored** (`$base-touch-target-min: 44px`) — the minimum tappable
@@ -157,6 +160,30 @@ Mirrors `@keenmate/base-css-variables` 2.0.2.
   parent) instead of all of them.
 - **`overlay.observeKeyboardInset()` cleanup** cancels a pending frame, which could re-apply the
   inline height after the panel closed (same fix as web-components-core's).
+- **Synced with web-components-core 1.0.0-rc26** (positioning, scroll lock, keyboard inset,
+  device + breakpoint; the overlay channel reviewed, unchanged):
+  - **scroll lock:** `<html>` also gets `overflow-x: hidden` while locked (saved in the shared
+    state as `saved.rootStyle`), so a page wider than a phone screen doesn't keep the browser
+    zoomed out under a sheet. The body padding is the scrollbar that pinning really removed (root
+    `clientWidth` after − before), not `innerWidth − clientWidth`, which on a zoomed-out phone page
+    is the horizontal overflow;
+  - **`overlay.observeKeyboardInset()`** skips frames while the user has pinch-zoomed, uses the
+    panel's own window (an iframe panel), and its cleanup puts back the inline `height` / `top` the
+    panel had instead of clearing them;
+  - **`device.class`:** a touch device's short side is `min(viewport width, screen short side)`,
+    so a soft keyboard shrinking the viewport can't turn a landscape tablet into `mobile` mid-typing;
+  - **`pureCss.position.anchor()`:** a portaled panel also inherits `data-context-theme` /
+    `data-motion`, and `data-theme` / `data-bs-theme` stop at the nearest host carrying
+    `data-context-theme` (no mixed theme); the default `offset` is `--base-dropdown-offset`
+    (new `position.readDropdownOffset(el)`), which `menus.open()` now uses too instead of a fixed 4;
+    new options `fallbackPlacements`, `maxWidth` / `maxHeight` `{ cap }`, `referenceWidthVar`,
+    `shouldRestorePlacement`; `destroy()` puts back the inline sizes it wrote; callbacks take core's
+    names `placedCallback` / `computedCallback` / `driftCallback` (`onPlaced` / `onComputed` /
+    `onDrift` still work). **Breaking:** `lockPlacement: true` is now `'initial'`
+    (`'initial' | 'freeze' | false`, as in core);
+  - **breakpoint lines:** when neither `--pc-breakpoint-*` nor `--base-breakpoint-*` is readable
+    yet at init (a stylesheet still loading), they're read once more on window `load` and
+    `viewport.breakpoint` re-resolved.
 
 ### Internal
 

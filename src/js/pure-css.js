@@ -187,11 +187,29 @@
     // rules use (@media can't read var(), so a runtime --base-* override would
     // move the JS line but not the CSS one); else the contract token
     // --base-breakpoint-* (pure-css.js without pure-css's CSS); else 768 / 1024.
-    if (cfg.mobileBreakpoint == null) {
-      cfg.mobileBreakpoint = readCssNumber('--pc-breakpoint-mobile', readCssNumber('--base-breakpoint-mobile', 768));
-    }
-    if (cfg.tabletBreakpoint == null) {
-      cfg.tabletBreakpoint = readCssNumber('--pc-breakpoint-tablet', readCssNumber('--base-breakpoint-tablet', 1024));
+    var readBreakpoint = function (name) {
+      return readCssNumber('--pc-breakpoint-' + name, readCssNumber('--base-breakpoint-' + name, NaN));
+    };
+    var fromCss = { mobile: cfg.mobileBreakpoint == null, tablet: cfg.tabletBreakpoint == null };
+    var mobileRead = fromCss.mobile ? readBreakpoint('mobile') : NaN;
+    var tabletRead = fromCss.tablet ? readBreakpoint('tablet') : NaN;
+    if (fromCss.mobile) cfg.mobileBreakpoint = isNaN(mobileRead) ? 768 : mobileRead;
+    if (fromCss.tablet) cfg.tabletBreakpoint = isNaN(tabletRead) ? 1024 : tabletRead;
+    // No token yet while the page is still loading (a stylesheet injected by JS or
+    // still downloading): read once more on window `load`, so the defaults aren't
+    // locked in for good (core environment.ts, review V-13). Bounded: nothing after load.
+    if ((fromCss.mobile || fromCss.tablet) && isNaN(mobileRead) && isNaN(tabletRead) &&
+        document.readyState !== 'complete') {
+      window.addEventListener('load', function () {
+        var mobile = readBreakpoint('mobile');
+        var tablet = readBreakpoint('tablet');
+        if (fromCss.mobile && !isNaN(mobile)) cfg.mobileBreakpoint = mobile;
+        if (fromCss.tablet && !isNaN(tablet)) cfg.tabletBreakpoint = tablet;
+        if ((isNaN(mobile) && isNaN(tablet)) || !pa.viewport || !pa.viewport.refreshBreakpoint) return;
+        var before = pa.viewport.breakpoint;
+        pa.viewport.refreshBreakpoint();
+        if (pa.viewport.breakpoint !== before) pa.events.emit('viewport:breakpoint', pa.viewport);
+      }, { once: true });
     }
 
     // typingDebounceDelay (ms) — debounce for search / autocomplete / filter inputs.
@@ -227,8 +245,12 @@
   // --- device: capability-first device classification -----------------------
   // Capability decides FIRST: a non-touch-primary pointer (a real mouse) is
   // ALWAYS 'desktop' at any width. Only touch-primary devices consult the size
-  // line: SHORTER viewport side below config.tabletMinShortSide => 'mobile',
-  // else 'tablet'. Feature detection (matchMedia), not UA sniffing.
+  // line: short side below config.tabletMinShortSide => 'mobile', else 'tablet'.
+  // The short side is min(viewport width, the SCREEN's short side) — a soft
+  // keyboard shrinking the viewport height can't turn a landscape tablet into a
+  // phone mid-typing, while a narrow window (Slide Over) still reads 'mobile'.
+  // Without a screen size: the shorter viewport side. Same rule as core's
+  // classifyDevice (review V-05). Feature detection (matchMedia), not UA sniffing.
   if (!pa.device) {
     var dev = pa.device = { class: 'desktop', isTouchPrimary: false };
     var coarseMq = window.matchMedia('(pointer: coarse)');
@@ -237,7 +259,10 @@
       var touchPrimary = coarseMq.matches && !hoverMq.matches;
       dev.isTouchPrimary = touchPrimary;
       if (!touchPrimary) return 'desktop';
-      var shortSide = Math.min(window.innerWidth, window.innerHeight);
+      var screenShort = window.screen ? Math.min(window.screen.width, window.screen.height) : NaN;
+      var shortSide = isFinite(screenShort) && screenShort > 0
+        ? Math.min(window.innerWidth, screenShort)
+        : Math.min(window.innerWidth, window.innerHeight);
       var line = (pa.config && pa.config.tabletMinShortSide) || 600;
       return shortSide < line ? 'mobile' : 'tablet';
     };
@@ -288,16 +313,19 @@
     // Ref-counted body-scroll lock, SHARED with @keenmate/web-components-core
     // (src/overlay/scroll-lock.ts): one count and one saved snapshot on
     // globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX,
-    // scrollY, style, body? } | null }, so a pure-css modal and a web component's
-    // fullscreen sheet hold ONE lock. The first lock (0→1, whoever takes it)
-    // records the scroll position, the body's inline styles and the body itself,
-    // then pins it (position:fixed at minus the scroll offset + overflow:hidden;
-    // iOS Safari ignores overflow:hidden alone; padded by the scrollbar width so
-    // the content doesn't jump sideways); the last release (1→0) restores the
-    // styles on the PINNED body (saved.body, else the current one) and jumps back
+    // scrollY, style, body?, rootStyle? } | null }, so a pure-css modal and a web
+    // component's fullscreen sheet hold ONE lock. The first lock (0→1, whoever
+    // takes it) records the scroll position, the body's and <html>'s inline styles
+    // and the body itself, then pins it (position:fixed at minus the scroll offset
+    // + overflow:hidden; iOS Safari ignores overflow:hidden alone; padded by the
+    // scrollbar width so the content doesn't jump sideways) and sets <html>
+    // overflow-x:hidden (a page wider than the phone screen would keep the browser
+    // zoomed out under a sheet); the last release (1→0) restores the styles on the
+    // PINNED body (saved.body, else the current one) and <html>, and jumps back
     // instantly. Both sides pin the SAME properties, so either side can undo the
     // other's pin. Returns an idempotent release fn.
     var PINNED_PROPERTIES = ['position', 'top', 'left', 'right', 'width', 'overflow', 'padding-right'];
+    var ROOT_PROPERTIES = ['overflow-x'];
     var lockState = function () {
       var key = typeof Symbol === 'function' && Symbol.for ? Symbol.for('km-scroll-lock') : '__kmScrollLock';
       var g = typeof globalThis !== 'undefined' ? globalThis : window;
@@ -309,20 +337,27 @@
       var scrollY = window.scrollY || 0;
       var style = {};
       PINNED_PROPERTIES.forEach(function (prop) { style[prop] = body.style.getPropertyValue(prop); });
-      lockState().saved = { scrollX: scrollX, scrollY: scrollY, style: style, body: body };
-      // Pinning removes the page scrollbar (desktop): pad the body by its width.
-      var rootWidth = document.documentElement.clientWidth;
-      var scrollbar = rootWidth > 0 ? window.innerWidth - rootWidth : 0;
-      if (scrollbar > 0) {
-        var padding = parseFloat(getComputedStyle(body).paddingRight) || 0;
-        body.style.setProperty('padding-right', (padding + scrollbar) + 'px');
-      }
+      var root = document.documentElement;
+      var rootStyle = {};
+      ROOT_PROPERTIES.forEach(function (prop) { rootStyle[prop] = root.style.getPropertyValue(prop); });
+      lockState().saved = { scrollX: scrollX, scrollY: scrollY, style: style, body: body, rootStyle: rootStyle };
+      // The root's content width before vs after pinning = exactly the vertical
+      // scrollbar that disappeared (0 with overlay scrollbars / touch / scrollbar-gutter).
+      // NOT innerWidth - clientWidth: on a zoomed-out phone page that's the horizontal overflow.
+      var widthBefore = root.clientWidth;
       body.style.setProperty('position', 'fixed');
       body.style.setProperty('top', (-scrollY) + 'px');
       body.style.setProperty('left', (-scrollX) + 'px');
       body.style.setProperty('right', '0');
       body.style.setProperty('width', '100%');
       body.style.setProperty('overflow', 'hidden');
+      root.style.setProperty('overflow-x', 'hidden');
+      var scrollbar = widthBefore > 0 ? root.clientWidth - widthBefore : 0;
+      if (scrollbar > 0) {
+        // Pad the body by it so the content doesn't jump sideways while the lock holds.
+        var padding = parseFloat(getComputedStyle(body).paddingRight) || 0;
+        body.style.setProperty('padding-right', (padding + scrollbar) + 'px');
+      }
     };
     var releaseLock = function () {
       var s = lockState();
@@ -337,6 +372,15 @@
         if (value) body.style.setProperty(prop, value);
         else body.style.removeProperty(prop);
       });
+      // Optional: a joiner that didn't fill rootStyle (an older copy) leaves <html> alone.
+      if (saved.rootStyle) {
+        var root = body.ownerDocument.documentElement;
+        ROOT_PROPERTIES.forEach(function (prop) {
+          var value = saved.rootStyle[prop];
+          if (value) root.style.setProperty(prop, value);
+          else root.style.removeProperty(prop);
+        });
+      }
       // 'instant' beats a page-level scroll-behavior: smooth: the jump back must not animate.
       try { window.scrollTo({ left: saved.scrollX, top: saved.scrollY, behavior: 'instant' }); } catch (e) { /* ignore */ }
     };
@@ -619,18 +663,26 @@
       // Pin a fixed fullscreen panel's bottom edge above the soft keyboard by
       // tracking window.visualViewport. Returns a cleanup. No-op where
       // visualViewport is unavailable.
+      // core's fitToVisibleViewport (src/overlay/keyboard-inset.ts). Uses the panel's
+      // own window (an iframe panel tracks its iframe), skips frames while the user has
+      // pinch-zoomed (vv.scale !== 1: the visual viewport is small for another reason),
+      // and the cleanup puts back the inline height / top the panel had before.
       observeKeyboardInset: function (panel) {
-        var vv = window.visualViewport;
-        if (!vv || !panel) return function () {};
+        if (!panel) return function () {};
+        var view = (panel.ownerDocument && panel.ownerDocument.defaultView) || window;
+        var vv = view.visualViewport;
+        if (!vv) return function () {};
+        var previous = { height: panel.style.height, top: panel.style.top };
         var raf = null;
         var apply = function () {
           raf = null;
+          if (vv.scale !== 1) return; // pinch-zoomed: keep the last size
           panel.style.height = vv.height + 'px';
           panel.style.top = vv.offsetTop + 'px';
         };
         var schedule = function () {
           if (raf) return;
-          raf = requestAnimationFrame(apply);
+          raf = view.requestAnimationFrame(apply);
         };
         vv.addEventListener('resize', schedule);
         vv.addEventListener('scroll', schedule);
@@ -638,9 +690,9 @@
         return function () {
           vv.removeEventListener('resize', schedule);
           vv.removeEventListener('scroll', schedule);
-          if (raf) { cancelAnimationFrame(raf); raf = null; } // else a queued frame re-applies the height
-          panel.style.height = '';
-          panel.style.top = '';
+          if (raf) { view.cancelAnimationFrame(raf); raf = null; } // else a queued frame re-applies the height
+          panel.style.height = previous.height;
+          panel.style.top = previous.top;
         };
       }
     };
@@ -660,7 +712,8 @@
   // `trigger` with position.anchor() (position.js + Floating UI), or without
   // them a fixed spot under the trigger that follows scroll / resize.
   //   placement    'bottom-start' (default) | any anchor placement
-  //   offset       4 (default) — gap to the trigger, px
+  //   offset       gap to the trigger, px (default: --base-dropdown-offset at the
+  //                trigger, else 4 — the same gap as the web components' panels)
   //   reference    element to place against (default: the trigger)
   //   matchWidth   'min' | 'exact' | 'max' against the reference width
   //   anchor       more anchor() options (merged last)
@@ -674,8 +727,9 @@
   var openMenu = function (panel, trigger, opts) {
     opts = opts || {};
     var placement = opts.placement || 'bottom-start';
-    var offset = opts.offset != null ? opts.offset : 4;
     var pos = pa.position;
+    var offset = opts.offset != null ? opts.offset
+      : pos && pos.readDropdownOffset ? pos.readDropdownOffset(trigger) : 4;
     var reference = opts.reference || trigger;
     var home = null;
     if (opts.portal) {

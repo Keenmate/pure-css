@@ -38,19 +38,23 @@ Downstream: keen-pure-admin vendors `position.js` / `pure-css.js` as `position_c
 `pure_css_core.js`, and svelte-pure-admin types the API in `global.d.ts` — a port here means a
 re-vendor / type update there.
 
-## Status (2026-11-14, core 1.0.0-rc23 @ 4996fd4)
+## Status (2026-11-26, core 1.0.0-rc26 @ dc5a18f)
 
-Nothing is in sync yet — the manifest was added today with honest baselines:
+Every group is synced or reviewed against dc5a18f:
 
-- **positioning** (65d3a22): theme inheritance gains `data-context-theme` / `data-motion` and stops
-  above a resolved host (355f374, bb990ed); default `offset` = `--base-dropdown-offset` (85d7098);
-  `lockPlacement: true` → `'initial'` (4cb9530); `fallbackPlacements` and `destroy()` restoring the
-  sizes it wrote (41c3cf3). 594d80d / f6596f6 don't apply (menu sheet, company name).
-- **scroll lock** (65d3a22): `<html>` `overflow-x: hidden` + `saved.rootStyle` (0b98869); the
-  scrollbar measured before / after pinning (c6c3937).
-- **overlay coordination** (65d3a22): outside click decided at click end (41c3cf3, 78a0ef5),
-  `claimBackEntry()` (29657cb, dc61f98) — both tied to joining core's overlay tree, which waits for
-  core to document the registry entry shape. 70ee86a is a helper move.
-- **keyboard inset** (e831fb2): pinch-zoom skip, inline-style restore, the panel's own window (9f483df).
-- **device + breakpoint** (4303233): a soft keyboard can't flip a tablet to mobile (9d504bc, V-05);
-  late breakpoint tokens (cc1b6d7, V-13) to review; 6ebc6ce / 8feae17 / 03ca5d7 to review.
+- **positioning:** ported — theme inheritance gains `data-context-theme` / `data-motion` and stops
+  above a resolved host; default `offset` = `--base-dropdown-offset` (`readDropdownOffset`, also
+  `menus.open`'s default); `lockPlacement` `'initial' | 'freeze' | false`; `fallbackPlacements`;
+  `maxWidth` / `maxHeight` `{ cap }`; `referenceWidthVar`; `shouldRestorePlacement`; `destroy()`
+  restores the sizes it wrote; core's `*Callback` / `deep*` names (old names kept as aliases).
+  594d80d / f6596f6 don't apply. Floating UI 1.8.0 on both sides.
+- **scroll lock:** ported — `<html>` `overflow-x: hidden` + `saved.rootStyle`; the scrollbar
+  measured before / after pinning.
+- **overlay coordination:** reviewed, nothing to port — the event, its detail and the
+  all-groups key are unchanged (core renamed exports only). Still NOT joined: core's open-overlays
+  registry and its routing (click-end outside decision, `beforeEscapeCallback`,
+  `claimCurrentClick`, `claimBackEntry`, modal `dismissGroups`).
+- **keyboard inset:** ported — pinch-zoom skip, inline-style restore, the panel's own window
+  (core renamed it `fitToVisibleViewport`; pure-css keeps `observeKeyboardInset`).
+- **device + breakpoint:** ported — screen short side (V-05), late breakpoint tokens re-read on
+  `load` (V-13). The subscriber-lifecycle fixes (8feae17, 03ca5d7) and renames don't apply.

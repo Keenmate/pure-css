@@ -194,6 +194,8 @@
   --base-loader-size: 1.25em;
   --base-breakpoint-mobile: 768px;
   --base-breakpoint-tablet: 1024px;
+  --base-container-narrow: 480px;
+  --base-container-medium: 768px;
   --base-dropdown-offset: 4px;
   --base-touch-target-min: 44px;
   --base-z-dropdown: 7500;

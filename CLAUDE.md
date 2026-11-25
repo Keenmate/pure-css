@@ -191,9 +191,10 @@ same job the logic is the same, so a bug found in one is fixed in both:
   source in `detail.ancestors` (core rc19) doesn't close our menus. Not joined (optional):
   core's open-overlays registry (`Symbol.for('@keenmate/web-components-core:open-overlays')`).
 - `overlay.lockBodyScroll` ↔ core's `src/overlay/scroll-lock.ts`: ONE lock, shared state on
-  `globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX, scrollY, style, body? } | null }`.
+  `globalThis[Symbol.for('km-scroll-lock')] = { count, saved: { scrollX, scrollY, style, body?, rootStyle? } | null }`.
   Both sides pin the same seven body properties (`position top left right width overflow
-  padding-right`, the last grown by the scrollbar width), restore them on `saved.body`
+  padding-right`, the last grown by the scrollbar width = root `clientWidth` after − before the pin)
+  plus `<html>` `overflow-x: hidden` (saved in `rootStyle`), restore them on `saved.body`
   (else the current body), and only on 0→1, unpin only on 1→0, so either side can undo the other's pin. Don't add
   a property to the pin (or an attribute) on one side only.
 - `device.class` ↔ core `classifyDevice`; `viewport.breakpoint` ↔ core `env.breakpoint`

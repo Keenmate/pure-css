@@ -160,6 +160,18 @@ test.describe('scroll lock shared with the web components', () => {
         expect(await page.evaluate(() => document.body.style.paddingRight)).toBe('3px');
     });
 
+    test('<html> gets overflow-x: hidden while locked (saved.rootStyle), its own inline value comes back', async ({ page }) => {
+        await page.evaluate(() => { document.documentElement.style.overflowX = 'clip'; });
+        const release = await page.evaluateHandle(() => (window as any).pureCss.overlay.lockBodyScroll());
+        const locked = await page.evaluate((key) => ({
+            overflowX: document.documentElement.style.overflowX,
+            rootStyle: (globalThis as any)[Symbol.for(key)].saved.rootStyle
+        }), KEY);
+        expect(locked).toEqual({ overflowX: 'hidden', rootStyle: { 'overflow-x': 'clip' } });
+        await page.evaluate((r: any) => r(), release);
+        expect(await page.evaluate(() => document.documentElement.style.overflowX)).toBe('clip');
+    });
+
     test('saved.body: a <body> swapped while locked — the OLD body is unpinned, the new one untouched', async ({ page }) => {
         const release = await page.evaluateHandle(() => (window as any).pureCss.overlay.lockBodyScroll());
         const result = await page.evaluate(([key, r]: any) => {
@@ -205,7 +217,7 @@ test('canClose can refuse; handle.close reports the reason', async ({ page }) =>
     expect(await closed(page)).toEqual(['a:done']);
 });
 
-test('observeKeyboardInset pins the panel to the visual viewport; cleanup cancels a pending frame', async ({ page }) => {
+test('observeKeyboardInset pins the panel to the visual viewport; cleanup cancels a pending frame and restores the inline styles', async ({ page }) => {
     const r = await page.evaluate(async () => {
         const ov = (window as any).pureCss.overlay;
         const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
@@ -221,7 +233,15 @@ test('observeKeyboardInset pins the panel to the visual viewport; cleanup cancel
         // re-apply the inline height after cleanup (the bug core fixed first).
         ov.observeKeyboardInset(panel)();
         await frame();
-        return { pinned, cleared, afterQueuedFrame: panel.style.height };
+        const afterQueuedFrame = panel.style.height;
+
+        // The cleanup puts back the inline height / top the panel had before, not ''.
+        panel.style.height = '50%';
+        panel.style.top = '10px';
+        const stop2 = ov.observeKeyboardInset(panel);
+        await frame();
+        stop2();
+        return { pinned, cleared, afterQueuedFrame, restored: panel.style.height + ' ' + panel.style.top };
     });
-    expect(r).toEqual({ pinned: true, cleared: true, afterQueuedFrame: '' });
+    expect(r).toEqual({ pinned: true, cleared: true, afterQueuedFrame: '', restored: '50% 10px' });
 });

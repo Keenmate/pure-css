@@ -247,7 +247,7 @@ test('a callback that throws is logged; the other callbacks still run', async ({
         });
     });
     await expect.poll(() => page.evaluate(() => (window as any).__computed)).toMatchObject({ x: 100, y: 134, placement: 'bottom-start' });
-    expect(errors.some((e) => e.includes('anchor onPlaced threw'))).toBe(true);
+    expect(errors.some((e) => e.includes('anchor placedCallback threw'))).toBe(true);
 });
 
 test('arrow on a side placement uses half its WIDTH, on top / bottom half its HEIGHT', async ({ page }) => {
