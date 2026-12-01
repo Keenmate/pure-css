@@ -5,7 +5,12 @@
    ======================================== */
 
 // Layout wrapper - applied to body for mode-specific classes
+// `overflow` on <body> propagates to the viewport, so it doesn't stop `.pc-layout`'s top margin from
+// collapsing through the body — the body would sit a navbar-height down and the document scroll
+// 100vh + 4.8rem (focus / wheel chaining then shifts the whole shell under the navbar).
+// `flow-root` keeps the margin inside.
 body.pc-layout--sticky {
+  display: flow-root;
   height: 100vh;
   overflow: hidden;
 }
